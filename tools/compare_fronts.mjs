@@ -39,6 +39,7 @@ if (todo.length) {
   })()`);
   for (const [ref, , list] of todo) {
     if (Date.now() > end) break;
+    if (!list?.length) { kept[ref] = null; continue; } // (a house without a door of its own: nowhere to stand before)
     const [x, y, z, yaw] = list[0], o = Number(opt.out);
     kept[ref] = await B.ev(`__compare(${JSON.stringify(ref)}, ${x - Math.sin(yaw) * o}, ${y + 1.65}, ${z - Math.cos(yaw) * o}, ${yaw + Math.PI})`);
     if (opt.keep) fs.writeFileSync(opt.keep, JSON.stringify(kept));
