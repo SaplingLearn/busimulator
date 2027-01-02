@@ -30,7 +30,7 @@ export const ROWS = [
   ['Own car', 'Where a browser cannot make them', 'an older, simpler motor', 'car_start car_stop car_idle car_low car_mid car_high car_skid', S, "E.want('skid'"],
   ['Own car', 'The brakes', 'they sing a little when it comes to a stop gently', 'car_squeal', S, "E.hit('car_squeal'"],
   ['Own car', 'Tyres', 'by speed and ground; wet', 'tyre_dry tyre_wet tyre_brick tyre_grass', S, "E.want('tyres'"],
-  ['Own car', 'A kerb', '', 'car_kerb', 'src/driving.js', "cue('kerb')"],
+  ['Own car', 'A kerb', 'one an axle, by how hard', 'car_kerb', 'src/driving.js', "cue('kerb'"],
   ['Own car', 'A wall, another car', 'by speed', 'car_bump', 'src/driving.js', "cue('bump'"],
   ['Own car', 'The horn', 'E: each model its own chord, as long as it is held; twice quickly: its tune', '', 'src/car-sound.js', 'function horn('],
   ['Funny', 'Whoever stands near a horn', 'jumps or laughs, now and then', 'yelp gasp laugh', S, 'startled = Infinity; if'],

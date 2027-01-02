@@ -1,7 +1,8 @@
 """775 Commonwealth Avenue, the student union: its first floor, drawn by hand.
 
-The entry lobby behind the avenue's doors (_union_lobby.py), the food court (_union_food.py), the coffee place, the shop, the back
-court with its two lounges, and the passage to the Link with the stair and the lift (_union_rooms.py). The floors above and below
+The entry lobby beside the Link (_union_lobby.py), the food court (_union_food.py), the two one meets on coming into it, the coffee
+bar at once on the left and the convenience store at once on the right (_union_shops.py), the lounges at the avenue and the back
+court with its two rooms (_union_rooms.py). The floors above and below
 stay shut. The Link itself (u over 65) belongs to the library's inside, way/130209089.
 
 READ, LOOKED AT and ESTIMATE, item by item: refs/survey/student-union-inside.md. In short: which places there are and what they look
@@ -34,13 +35,15 @@ COLS_U = (22.5, 30.9, 39.4, 47.8, 56.3)                   # lines of columns: th
 COLS_V = (14.15, 22.6, 31.0, 39.5, 47.9)
 # the rooms' outlines, inner faces of their walls
 LOUNGE = (22.35, 0.35, 47.82, 14.02)
-FOOD = [(12.0, 14.28), (53.7, 14.28), (53.7, 35.8), (64.85, 35.8), (64.85, 50.0), (12.0, 50.0)]
-COFFEE = [(48.1, 0.35), (64.55, 0.35), (64.55, 17.12), (54.0, 17.12), (54.0, 14.02), (48.1, 14.02)]
-SHOP = (5.93, 0.35, 22.1, 14.0)
+FOOD = (12.0, 14.28, 64.85, 50.0)                         # the whole hall; its cells: _union_food.py
+# where one comes in from the Link: the coffee bar on the left, its tables on to the avenue; the shop on the right
+COFFEE = [(48.1, 0.35), (64.55, 0.35), (64.55, 17.12), (53.7, 17.12), (53.7, 25.5), (45.0, 25.5, "un_green"), (45.0, 14.28, "un_green"), (48.1, 14.28)]
+SHOP = (43.0, 31.12, 53.7, 42.5)
+STUDY = (5.93, 0.35, 22.1, 14.0)
 LOBBY = (53.98, 23.3, 64.6, 32.7)
 LINK = (65.0, 29.0, 3.0, 2.6)                             # the way into the Link: u, v of its middle, width, height
 # the openings of the food court: from, to, height
-TO_LOUNGE, TO_COFFEE, TO_LOBBY, TO_COURT, TO_COURT_EAST = (30.0, 41.0, 3.3), (48.6, 53.0, 3.0), (26.5, 31.5, 3.0), (31.5, 38.7, 3.3), (46.0, 60.0, 3.3)
+TO_LOUNGE, TO_LOBBY, TO_COURT, TO_COURT_EAST = (30.0, 41.0, 3.3), (23.5, 30.6, 3.0), (31.5, 38.7, 3.3), (46.0, 60.0, 3.3)
 
 
 class House(cds.House):
@@ -169,9 +172,11 @@ def windows(H):
 def posts(H):
     """Where the wide openings of the food court meet, a slip of wall is left: a slim black steel post stands round it."""
     for room, u, v, d in (("food west court", 33.24, 14.15, 0.16), ("food west court", 33.24, 25.54, 0.09), ("food west court", 33.24, 27.9, 0.09), ("food counters", 33.24, 35.76, 0.09),
-                          ("food counters", 33.24, 50.14, 0.17), ("food hall", 50.0, 35.76, 0.09), ("food hall", 50.0, 50.14, 0.17),
-                          ("food booths", 38.3, 25.54, 0.09), ("food booths", 51.7, 25.54, 0.09), ("food booths", 38.3, 35.76, 0.09), ("food booths", 51.7, 35.76, 0.09)):
+                          ("food counters", 33.24, 50.14, 0.17), ("food hall", 50.0, 50.14, 0.17), ("food booths", 38.3, 25.54, 0.09), ("food booths", 42.6, 25.54, 0.09),
+                          ("food booths", 38.3, 35.76, 0.09)):
         H.box(H.r[room], "un_base", u - 0.09, v - d, 0, u + 0.09, v + d, HIGH - 0.004, False, "+u-u+v-v")
+    H.box(H.r["food booths"], "un_base", 53.67, 25.37, 0, 54.0, 25.71, TO_LOBBY[2] + 0.01, False, "+y")   # between the ways in: hall, coffee bar
+    H.box(H.r["food booths"], "un_oak", 44.67, 25.40, 0, 45.10, 25.62, HIGH - 0.004, False, "+y")        # where the bar's green wall ends
 
 
 def build(I, b):
@@ -179,13 +184,16 @@ def build(I, b):
     H = House(I, b)
     # one comes in from the Link; the building's own doors are those to the court behind it
     H.doors = [d for d in b.doors if abs(d.facing % 360 - 90) < 20 and 64 < d.u < 67 and 50.3 < d.v < 64]
-    from . import _union_food as food, _union_lobby as lobby, _union_rooms as rooms
+    from . import _union_food as food, _union_lobby as lobby, _union_rooms as rooms, _union_shops as shops
     lobby.shell(H)
+    shops.shell(H)
     rooms.shell(H)
     food.shell(H, FOOD)
     rooms.food_ways(H)
+    shops.ways(H)
     windows(H)
     lobby.furnish(H)
+    shops.furnish(H)
     rooms.furnish(H)
     food.furnish(H)
     posts(H)

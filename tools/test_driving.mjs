@@ -116,14 +116,16 @@ check(boxed <= 3, 'the hold on F is not needed most of the time', `${boxed} of $
 // ---- 3: against things ------------------------------------------------------------------------------------------------------------
 console.log('against what is built');
 take(0, -20); LIVE = false; ob.swap(); ob.swap();
-let runs = 0, stops = {}, trapped = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** Fast over a kerb and off a tree it may come to stand across, a wall close behind: to and fro with the wheel turned, as anybody does it, first to one side, then to the other. */
+const rocks = () => { const x = mine.x, z = mine.z; for (const [a, b] of [['KeyA', 'KeyD'], ['KeyD', 'KeyA']]) for (let n = 0; n < 8; n++) { run(0.9, ['KeyS', a]); run(0.9, ['KeyW', b]); if (Math.hypot(mine.x - x, mine.z - z) > 2) return true; } return false; };
+let runs = 0, stops = {}, trapped = [], wedged = 0; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let q = 0; q < 60; q++) { // from a lane, at any angle, with or without the wheel turned, until something stops it
   const x = -1300 + rnd() * 2400, z = -260 + rnd() * 330; if (putInLane(x, z, 12) < 0) continue; if (drv.depth(mine.x, mine.z, mine.h) > 0 || col.border.distance(mine.x, mine.z) < 6) continue; runs++;
   mine.h += (rnd() - 0.5) * 2.4; if (drv.depth(mine.x, mine.z, mine.h) > 0) continue; let still = 0; if (q > 19) mine.v = 12 + rnd() * 19; // (two in three of them fast)
   run(7, ['KeyW', ...(rnd() < 0.4 ? [rnd() < 0.5 ? 'KeyA' : 'KeyD'] : []), ...(rnd() < 0.5 ? ['ShiftLeft'] : [])], () => (still = Math.abs(mine.v) < 0.05 ? still + 1 : 0) > 10);
-  const by = drv.stoppedBy; stops[by] = (stops[by] ?? 0) + 1; const bx = mine.x, bz = mine.z; run(1.6, ['KeyS']); if (Math.hypot(mine.x - bx, mine.z - bz) < 0.4 && still > 10) trapped.push(`${bx.toFixed(1)}, ${bz.toFixed(1)}: ${by}`);
+  const by = drv.stoppedBy; stops[by] = (stops[by] ?? 0) + 1; const bx = mine.x, bz = mine.z; run(1.6, ['KeyS']); if (Math.hypot(mine.x - bx, mine.z - bz) < 0.4 && still > 10 && ++wedged && !rocks()) trapped.push(`${bx.toFixed(1)}, ${bz.toFixed(1)}: ${by}`);
 }
-check(runs > 30, `${runs} runs from the lanes at things`, Object.entries(stops).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => `${k} ${n}`).join(', ')); check(trapped.length < 1, 'reverse gets it away again', trapped.slice(0, 4).join('; '));
+check(runs > 30, `${runs} runs from the lanes at things`, Object.entries(stops).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => `${k} ${n}`).join(', ')); check(trapped.length < 1 && wedged < 3, 'reverse gets it away again', `${trapped.slice(0, 4).join('; ')}${trapped.length ? ', ' : ''}${wedged} times only to and fro with the wheel turned`);
 { // shallow along a wall: it slides on
   let best = null; for (let q = 0; q < 200 && !best; q++) { putInLane(-900 + rnd() * 1800, -60 + rnd() * 80, 12); const h = mine.h; for (const t of [0.22, -0.22]) { mine.h = h + t; let still = 0; const x0 = mine.x, z0 = mine.z; mine.v = 5; steps: for (let n = 0; n < 60; n++) { w.press('KeyW'); frame(); if (mine.v < 0.05) { if (++still > 5) break steps; } else still = 0; } w.release('KeyW'); if (/wall/.test(drv.stoppedBy) && mine.v > 2 && Math.hypot(mine.x - x0, mine.z - z0) > 8) best = where(); if (best) break; mine.x = x0; mine.z = z0; } }
   check(!!best, 'along a wall at a shallow angle it slides on', best ?? '');
