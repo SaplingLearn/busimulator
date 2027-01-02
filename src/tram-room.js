@@ -247,7 +247,7 @@ export function drawRoom(S, rgb) {
       B.place(lean); use('shell').slab(up, SEAT.w, 0.315, 0.08, [[0.04, -0.014, 1], [0.005, -0.018, 0.6], [0.003, -0.044, -0.5], [0.03, -0.056, -1]]);
       use('seat').slab(up, SEAT.w - 0.02, 0.272, 0.07, [[0, -0.016, 0], [0.004, 0.008, 0.4], [0.05, 0.028, 1]]);
     }
-    const z = s * 0.5; B.place(lean); use('steel').bar([[-0.045, 0.5, z], [-0.045, 0.63, z], [-0.045, 0.66, z + s * 0.03], [-0.045, 0.66, z + s * 0.21], [-0.045, 0.63, z + s * 0.24], [-0.045, 0.56, z + s * 0.24]], 0.012, 6); B.place(null);
+    const z = s * 0.5; B.place(lean); use('steel').bar([[-0.04, 0.5, z], [-0.074, 0.515, z], [-0.074, 0.63, z], [-0.074, 0.66, z + s * 0.03], [-0.074, 0.66, z + s * 0.21], [-0.074, 0.63, z + s * 0.24], [-0.074, 0.535, z + s * 0.24], [-0.04, 0.52, z + s * 0.24]], 0.012, 6); B.place(null);
   }
 
   // ---- what one holds on to: poles at the ends of the rows, a low screen beside them, two rails with straps
@@ -340,7 +340,7 @@ vec3 room(vec3 p, vec3 r, float rough, vec3 lamp, vec3 day) {
 }`;
 const FRAG = /* glsl */`
 if (uLens > 0.5 && abs(vP.z) < 1.15 && vP.y < ${f(C - 0.1)} && vP.y > ${f(F + 0.03)}) { // a pole, a strap, a seat's back right before the lens
-  float l = dot(vE, vE); if (l < 0.5 && l < 0.12 + 0.38 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+  vec3 q = vE; if (vP.y > 2.0 && vSurf.x < 0.5) q.y = 0.0; float l = dot(q, q); if (l < 0.62 && l < 0.5 + 0.12 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
 }
 vec3 N = normalize(vN), V = normalize(vE); vec3 base = diffuseColor.rgb; vec2 st = abs(N.y) > 0.7 ? vP.xz : abs(N.x) > 0.7 ? vP.zy : vP.xy;
 int kind = int(vSurf.x + 0.5); float gloss = kind == ${KIND.card} ? 0.08 : vSurf.y, shade = kind == ${KIND.card} ? 1.0 : vSurf.z, px = max(length(dFdx(st)), length(dFdy(st))), shine = 1.0;
@@ -356,7 +356,7 @@ if (kind == ${KIND.speckle}) {                                     // rubber wit
   float g = sin(st.x * 46.0 + 2.2 * sin(st.y * 1.3 + st.x * 7.0)) * 0.5 + sin(st.x * 171.0 + 1.4 * sin(st.y * 2.1)) * 0.3; base *= 1.0 + 0.1 * g * finer(0.03, px);
 } else if (kind == ${KIND.card}) base = texture2D(uPrintSheet, vSurf.yz).rgb * 0.9;
 float cut = smoothstep(0.7, 0.42, vTone), on = max(uNight, cut), sky = (1.0 - cut) * (vTone / 1.0);
-vec3 lamp = mix(vec3(0.62, 0.6, 0.56), vec3(0.94, 0.86, 0.74), on), day = mix(skyHorizon, skyZenith, 0.25) * (0.8 * sky);
+vec3 lamp = mix(vec3(0.62, 0.6, 0.56), vec3(0.89, 0.82, 0.715), on), day = mix(skyHorizon, skyZenith, 0.25) * (0.8 * sky);
 day = mix(vec3(dot(day, vec3(0.3, 0.6, 0.1))), day, 0.4); // (the panes take the blue out of it)
 vec2 E = light(vP, N); vec3 lit = (lamp * E.x + day * E.y) * shade;
 // the sun through the windows of its side: back along its ray to the plane of the glass
@@ -364,7 +364,7 @@ float s = vSunC.z > 0.0 ? 1.0 : -1.0, az = abs(vSunC.z);
 if (az > 0.08 && skySunVis > 0.02) {
   float t = (s * ${f(HALF)} - vP.z) * s / az, y = vP.y + vSunC.y * t, x = vP.x + vSunC.x * t, soft_ = 0.02 + 0.03 * t;
   float in_ = smoothstep(${f(PANE[0])} - soft_, ${f(PANE[0])} + soft_, y) * smoothstep(${f(PANE[1])} + soft_, ${f(PANE[1])} - soft_, y), bay = abs(fract(x / 1.4) - 0.5) * 1.4; in_ *= smoothstep(0.66 + soft_, 0.66 - soft_, bay);
-  lit += skySunC * (0.85 * skySunVis * sky * in_ * max(dot(N, vSunC), 0.0) * smoothstep(0.08, 0.2, az) * shade);
+  lit += skySunC * (0.85 * skySunVis * smoothstep(0.72, 0.96, vTone) * in_ * max(dot(N, vSunC), 0.0) * smoothstep(0.08, 0.2, az) * shade);
 }
 vec3 R = reflect(V, N); float f5 = 1.0 - abs(dot(N, V)); f5 *= f5; f5 *= f5;
 vec3 outC;

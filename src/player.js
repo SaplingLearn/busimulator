@@ -819,7 +819,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
   // ---- indoors ---------------------------------------------------------------------------------
   // While the player is inside a building src/interiors.js answers for walls, floors and the camera's
   // boom: { resolve(x, z, fromX, fromZ), feet, reach(focus, dir, wanted), walk, run, boom }. null: outdoors.
-  // Also, if it likes: aim, what the camera looks at instead of the place over his feet (on a seat: src/tram-ride.js); face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
+  // Also, if it likes: aim, what the camera looks at instead of the place over his feet (on a seat: src/tram-ride.js); eyes(where), to move his own eyes a little (and how much of his body to leave out); face, the way he looks whichever way he goes; hold, what is in his hands (HOLDS of src/character.js).
   let indoors = null;
   // Who else wants the E key, before the bikes, or with key: 'KeyF' that one, before flying: { act(): was it meant for him?, hint: '' or what the key
   // would do, distance: m, else 0 }.
@@ -881,14 +881,14 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
     if (w > 0) { const bow = ease(clamp((camPitch - 0.5) / 0.9, 0, 1)), on = (0.07 + EYES_BOW * bow) * h; eye.x += (-s * on - eye.x) * w; eye.z += (-c * on - eye.z) * w; const y = (EYE_HEIGHT - 0.04 * bow) * h; eye.y += (y + clamp((eye.y - y) * EYES_BOB, -0.03, 0.03) - eye.y) * w; }
     if (w > 0) eye.addScaledVector(drop, w); eye.add(pos); if (posed || (!wheel && shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL))) for (let i = 0; i < 5; i++) { eye.x += (pos.x - eye.x) * 0.4; eye.z += (pos.z - eye.z) * 0.4; if (!shut(eye.x - s * EYES_WALL, eye.y, eye.z - c * EYES_WALL)) break; }
-    camera.position.copy(eye);
+    const less = indoors?.eyes?.(eye) ?? 0; camera.position.copy(eye);
     // which way: in a car with the car, up and down hill
     const side = clamp((drop.x * c - drop.z * s) / 0.6, -1, 1), fore = clamp((-drop.x * s - drop.z * c) / 0.6, -1, 1);
     const lean = ride === RIDE_ON ? bLean * EYES_LEAN : -side * EYES_FALL.tilt; tilt += (lean - tilt) * (snap ? 1 : damp(8, dt));
     if (wheel) { eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).multiply(eyeLook.setFromEuler(eyeTurn.set(car.nose, 0, car.list))); camera.quaternion.copy(eyeRoot).multiply(eyeLook.setFromEuler(eyeTurn.set(-camPitch, wrapAngle(camYaw - yaw), 0))); }
     else camera.rotation.set(-clamp(camPitch + fore * EYES_FALL.nod, -EYES_PITCH, EYES_PITCH), camYaw, tilt, 'YXZ');
     widen(dt, EYES_WIDER, snap); lens(indoors || wheel ? EYES_NEAR_IN : EYES_NEAR);
-    visual.visible = !!character; if (character) character.gone = 0; lensRoom.value = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
+    visual.visible = !!character && less < 1; if (character) character.gone = less; lensRoom.value = 0; lensWay.value.x = 0; lensWay.value.y = pos.y;
     focus.set(pos.x, pos.y + (car?.on ? car.eye : CAM_FOCUS_HEIGHT), pos.z); was.copy(focus); led.copy(focus); wasYaw = camYaw; room_ = indoors ? 1 : 0; if (indoors) roomBoom = indoors.boom; camDistance = boom = Math.min(zoom, indoors ? roomBoom : zoom); // (ready for the usual one)
   }
   /** On the bike or at the wheel: the view turns with it, and a while after he looked round it goes back to the front. */
