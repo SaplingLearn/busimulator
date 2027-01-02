@@ -13,7 +13,7 @@ finest shape, takes more than 2. So until 1 January 2027 the game did not open o
 | `full` | computers | nothing |
 | `short` | phones and tablets with Android and more than 4 GB, computers with 4 GB or less | what is only seen close by is on the graphics card only close by (`src/stow.js`) |
 | `least` | iPhones, iPads, phones with little memory or that do not say how much | the same; the finest parts of walls and street are not fetched (`src/close-later.js`), painted sheets and the trees' far pictures are half as wide |
-| `bare` | whoever starts again after the browser has ended the page in `least` | also no window frames and doors, no town round the map, no insides of buildings, the `low` preset, no film behind the menu. Safari starts an ended page anew once and then gives up: this start has to succeed |
+| `bare` | whoever starts again after the browser has ended the page in `least` | also no window frames and doors, no town round the map, no insides of buildings and no pictures of them behind the glass, the `low` preset, no film behind the menu. Safari starts an ended page anew once and then gives up: this start has to succeed |
 
 Try one anywhere: `?memory=full`, `?memory=short`, `?memory=least`, `?memory=bare`.
 
@@ -46,6 +46,9 @@ loading, of which some 0.8 were used by nobody. So:
 
 Measure memory there, not only in Chromium: `apt-get install webkit2gtk-driver`, `WebKitWebDriver` with `/usr/lib/*/webkit2gtk-4.1/MiniBrowser --automation --user-agent=...`, and the size of
 `WebKitWebProcess` (the `[heap]` in its `smaps` is mostly what stands in for the graphics card).
+
+The pictures of the real rooms behind the glass and the built ones near by (2 January 2027; Chromium, an iPhone's user agent, `least`): 30 to 50 MB more on the graphics card (400 to 450 in all),
+5 to 20 MB more in the page; the highest while loading is the same.
 
 ## Rules
 

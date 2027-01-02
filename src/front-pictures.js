@@ -16,7 +16,7 @@
 // and 0 far away. Along any ray that is a straight line, in even steps of w: that is all the shader has to know.
 // The sheet: rgb the colour; alpha three pictures over one another: the lower half w, then the share of the day, then that of the lamps that always burn.
 import * as THREE from 'three';
-import { memory } from './memory.js';
+import { bare, memory } from './memory.js';
 
 export const SHEET = 4096, PAD = 2;          // pixels; round each picture
 export const SHEET_URL = 'models/fronts.webp', HALF_URL = 'models/fronts-half.webp', LIST_URL = 'data/front-pictures.json';
@@ -135,6 +135,7 @@ export function readPictures(file, most, write) {
 let image = null, strip = 0, sheet = null;    // the sheet on its way to the card
 /** Fetch the sheet; decoded off the main thread. A device with little memory takes the one half as wide. */
 export async function loadPictures() {
+  if (bare()) return; // (the start after the browser ended the page for want of memory has to succeed: the made-up rooms do)
   const res = await fetch(`${BASE}${memory.room === 'full' ? SHEET_URL : HALF_URL}`, { priority: 'low' }); // (what the game cannot start without comes first)
   if (!res.ok) return;
   image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });

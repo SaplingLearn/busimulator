@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { INSIDE_GLSL, LAST, NEAR, SLACK, isPane, reachOf, sharesOf, toPane } from '../src/glass-inside.js';
 import { fronts, homes, looksOf, student } from './bake_fronts.mjs';
 import { CELL, STEP, STOREYS, frontUniforms, kitFor, layerOf, useFronts } from '../src/front-looks.js';
+import { memory } from '../src/memory.js';
 import { HALF_URL, LIST_URL, LOW, SHEET_URL, TEXELS, feedPictures, loadPictures, pictureUniforms, readPictures, unpack } from '../src/front-pictures.js';
 import { stamp } from './bake_front_pictures.mjs';
 import fs from 'node:fs';
@@ -117,6 +118,7 @@ for (const [p, kit] of asked) {
   const card = { initTexture() { sent++; }, copyTextureToTexture() { sent++; } };
   ok(D.w === 0, `before the sheet is there its pictures count ${D.w}, not 0: the glass shows an empty sheet`);
   globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) }); globalThis.createImageBitmap = async () => ({ width: 64, height: 64, close() { closed = true; } });
+  { const good = globalThis.fetch, room = memory.room; let asked = 0; globalThis.fetch = async () => { asked++; return { ok: false }; }; memory.room = 'bare'; await loadPictures(); memory.room = room; globalThis.fetch = good; ok(asked === 0, 'the start after a page died for want of memory fetches the pictures'); }
   await loadPictures(); [globalThis.fetch, globalThis.createImageBitmap] = was;
   feedPictures(card, 0.016, false, true); ok(sent === 0 && D.w === 0, 'the sheet is sent while the world is still being put together');
   let n = 0; for (; U.frontSheet.value === blank && n < 60; n++) { feedPictures(card, 0.016); ok(sent <= n + 1 && D.w === 0, 'more than one part of the sheet in a picture, or it counts before it is whole'); }
