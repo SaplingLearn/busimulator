@@ -315,6 +315,8 @@ entry, whatever its length.
   the room's corners and of furniture on floor and walls, and the ambient occlusion works on top.
 - Budgets: ordinary part up to 400 triangles, a hero piece (organ, grand piano, espresso machine) up to 2,000; far
   versions 12 to 60. The whole kit at most 1.5 MB in `kit.bin`.
+  (1 January 2027: 1.53 MB, 2,020 parts; the college of arts and sciences brought 76 of them, 39 kB. It is over by 2 %: no new parts without taking some out.
+  The same content is 0.5 % larger from a Python whose zlib is zlib-ng; so files of buildings nobody touched may change in size from one machine to another.)
 
 ## Materials
 
