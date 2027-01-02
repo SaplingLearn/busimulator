@@ -9,7 +9,7 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake; with A or D the tail comes round |
-| W and S together | a burnout: the front holds the car, the back wheels spin; with A or D it goes round its front wheels |
+| W and S together | a burnout: the front holds the car, the back wheels spin; with A or D the front wheels turn and the tail comes round them, slowly at first, and swings on when the key is let go (`whirl` in `src/car-pace.js`: why) |
 | Shift | the foot to the floor: more pull, and up to 70 mph instead of 45 on a long straight |
 | V | through the driver's eyes, and back |
 | mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
