@@ -150,7 +150,7 @@ export function createLoading({ canvas, auto = false, ahead = [] }) {
 
   function draw() {
     const p = Math.floor(progress.value * 100);
-    fill.style.width = `${p}%`; percent.textContent = `${p}%`;
+    fill.style.transform = `translateX(${p - 100}%)`; percent.textContent = `${p}%`;
     if (state === 'loading') { text.textContent = progress.text; } // (what comes later still draws, and must not take back "Press Enter")
     bar.setAttribute('aria-valuenow', p);
   }
