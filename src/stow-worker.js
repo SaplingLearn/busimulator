@@ -5,7 +5,10 @@
 //   { part, of, base }   -> { part, of, bytes }: the corners' attributes one after the other, then the indices for a place that begins at `base`
 //
 // In a packed part each index stands as the step from the one before: they shrink to a hundredth then. The corners go in as they are.
+import { sweep } from './sweep.js';
+
 const batches = [];
+const free = (b) => b?.transfer?.(0); // at once: a browser may look for what nobody uses only when the whole world is put up (src/memory.js)
 const packs = typeof CompressionStream !== 'undefined' && (() => { try { return Boolean(new CompressionStream('deflate-raw')); } catch { return false; } })();
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
@@ -20,9 +23,10 @@ function place(B, r, bytes, base) { const m = B.parts[r * 4 + 3]; if (m) { const
 
 let row = Promise.resolve(); // one batch after the other
 async function pack(B) {
-  for (let r = 0; r < B.packed.length; r++) { const raw = gather(B, r); B.packed[r] = packs ? await through(raw, new CompressionStream('deflate-raw')) : raw; }
+  for (let r = 0; r < B.packed.length; r++) { const raw = gather(B, r); if (!packs) { B.packed[r] = raw; continue; } B.packed[r] = await through(raw, new CompressionStream('deflate-raw')); free(raw.buffer); }
   let sum = 0; for (const p of B.packed) sum += p.length;
-  B.arrays = B.index = null; self.postMessage({ packed: sum, of: B.of });
+  for (const { array } of B.arrays) free(array.buffer); free(B.index?.buffer);
+  B.arrays = B.index = null; sweep(500); self.postMessage({ packed: sum, of: B.of });
 }
 self.onmessage = async ({ data }) => {
   if (data.take !== undefined) { const B = batches[data.take] = { of: data.take, arrays: data.arrays, index: data.index, parts: data.parts, packed: new Array(data.parts.length / 4).fill(null) }; row = row.then(() => pack(B)).catch((e) => { setTimeout(() => { throw e; }); }); return; }

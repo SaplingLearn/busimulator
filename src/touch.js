@@ -70,7 +70,7 @@ export function createTouch({ player, canvas, shut = () => false, doc = document
   const root = el('div'), ring = el('div', 'ring'), knob = el('div', 'knob'); // (who is new is told by src/first-steps.js)
   const side = el('div', 'side'), acts = el('div', 'acts'), more = el('div', 'more'), line = el('p', 'line');
   root.id = 'touch'; root.hidden = true; ring.append(knob); side.append(more, acts); root.append(ring, line, side);
-  doc.getElementById('menu-open')?.before(root); if (!root.parentNode) doc.body.append(root);
+  doc.getElementById('corner')?.before(root); if (!root.parentNode) doc.body.append(root);
 
   let on = false, walk = null, lookAt = 99, touched = -1e9; // walk: the thumb on the stick { id, x, y }
   const looks = new Map(), stick = { x: 0, y: 0, run: false }, down = new Set(); // the fingers that look; the buttons that are held

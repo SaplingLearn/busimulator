@@ -1,7 +1,7 @@
 /* The panel of the film mode (src/film.js), in the one look of docs/ui.md: words on the dark, the title where every page begins; the picture stands beside them, on a
    phone and in every upright window above them. Nothing of the game's own interface is to be seen meanwhile but the map's line at the lower edge. */
 body.film { background: rgb(var(--ui-dark)); --film-side: calc(var(--ui-left) + var(--ui-width) + var(--ui-em) * 2); }
-body.film :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #menu-open, #gestures) { display: none !important; }
+body.film :is(#hint, #say, #errand, #found, #steps, #touch, #overview-button, #overview-note, #corner, #gestures) { display: none !important; }
 body.film #view, #film video { position: fixed; inset: 3vh var(--ui-em) calc(var(--ui-em) * 2.6) var(--film-side); width: calc(100vw - var(--film-side) - var(--ui-em)); height: calc(97vh - var(--ui-em) * 2.6); object-fit: contain; pointer-events: none; }
 #film { position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--ui-ink); font: 500 var(--ui-em)/1.3 var(--ui-font); -webkit-font-smoothing: antialiased; }
 #film [hidden] { display: none !important; } #film video { pointer-events: auto; background: rgb(var(--ui-dark)); outline: none; }
