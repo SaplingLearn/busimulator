@@ -1079,7 +1079,7 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
       if (len < 1e-6) continue;
       const tx = (bx - ax) / len, tz = (bz - az) / len;
       for (let d = 0.3, n = 0; d < len; d += D.tieSpacing) {
-        if (!(++n & 15)) yield;
+        if (!(++n & 3)) yield;
         const x = ax + tx * d, z = az + tz * d;
         if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004 - RAIL_DROP, z, r: T.near.ties, tx, tz });
       }
