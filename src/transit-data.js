@@ -834,3 +834,12 @@ export function* layoutSteps(ground, D = DIMS) {
     walls,
   };
 }
+
+/** The roofs of the shelters on the platforms, for who comes from above (src/flying-car.js): fn(x, z, half along, half across, lowest, top, heading). Shapes: src/transit.js. */
+export function shelterRoofs(layout, fn) {
+  const D = layout.D, q = {}; for (const st of layout.stops) for (const sh of st.shelters) {
+    const back = D.platformEdge + st.width, [d0, d1, y0, y1, more] = sh.kind === 'redgreen' ? [back - D.shelterDepth - 0.75, back - 0.15, 2.72, 3.4, 0.3] : sh.kind === 'canopy' ? [back - 2.75, back - 0.15, 2.6, 3.1, 0] : sh.kind === 'wavy' ? [D.platformEdge + 0.3, back - 0.1, 2.5, 3.4, 0] : sh.kind === 'bus' ? [back - 1.85, back - 0.15, 2.2, 2.66, 0.1] : [back - 1.5, back - 0.2, 2.35, 2.95, 0];
+    const n = Math.max(1, Math.round((sh.s1 - sh.s0) / 8)), l = (sh.s1 - sh.s0) / n; // (along a bend: in pieces)
+    for (let k = 0; k < n; k++) { const s = sh.s0 + l * (k + 0.5), y = layout.platformY(st, s); layout.at(s, q); const nx = (q.ox / q.h) * sh.side, nz = (q.oz / q.h) * sh.side, d = q.h + (d0 + d1) / 2; fn(q.x + nx * d, q.z + nz * d, l / 2 + more, (d1 - d0) / 2, y + y0, y + y1, Math.atan2(-nz, nx)); }
+  }
+}

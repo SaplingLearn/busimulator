@@ -22,6 +22,7 @@ import { cue } from './sound-cue.js';
 import { carPace } from './car-pace.js';
 import { BODIES } from './vehicles.js';
 import { REASON, STRUCK, laneFit } from './traffic-sim.js';
+import { AIR } from './flying-car.js';
 import { IMPACT, WEIGHT, contact, createBodies, meet, meetRound, stepsFor } from './impact.js';
 
 export const LOOSE = {
@@ -43,9 +44,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - Math.r
 /** kg of a body of src/vehicle-bodies.js. */
 export const weightOf = (body) => WEIGHT[carPace(BODIES[body].name).name];
 
-export function createLoose(ctx, { D, mine, col, ground, places = null, homes }) {
+export function createLoose(ctx, { D, mine, col, ground, places = null, homes, over = () => false }) { // over(k): does he fly over obstacle k, or under it?
   const B = createBodies(LOOSE.most + 1), { park } = D, O = () => ctx.obstacles, N = B.most, f = () => new Float64Array(N);
-  const what = new Uint8Array(N), ref = new Int32Array(N), who = new Int32Array(N), y = f(), slope = f(), phase = new Uint8Array(N), t = f(), told = f(), since = f(), dir = new Int8Array(N), went = f(), turns = new Uint8Array(N), moved = new Uint8Array(N), fast = f(), age = f();
+  const what = new Uint8Array(N), ref = new Int32Array(N), who = new Int32Array(N), y = f(), slope = f(), phase = new Uint8Array(N), t = f(), told = f(), since = f(), dir = new Int8Array(N), went = f(), turns = new Uint8Array(N), moved = new Uint8Array(N), fast = f(), age = f(), high = f(); // (high: m to its roof)
   const liveP = new Uint8Array(park.x.length), liveT = new Uint8Array(1024); // place in the list, and one, of parked car k and of the vehicle in slot i
   const knocked = new Uint8Array(park.x.length); // ... was pushed at some time and is not home yet
   B.on[ME] = 1; B.n = 1; const near = new Int32Array(1024), seen = new Uint8Array(4096); let n = 0, nn = 0, active = false; // n: loose ones
@@ -60,12 +61,12 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
       const k = id - 1; if (liveP[k]) return liveP[k] - 1; if (D.fixed(k) || Math.abs(park.x[k] - ob.x[o]) + Math.abs(park.z[k] - ob.z[o]) > 0.5) return -1;
       const i = B.put(park.x[k], park.z[k], park.h[k], park.hl[k], park.hw[k], weightOf(park.body[k])); if (i < 0) return -1;
       if (!homes.has(k)) homes.set(k, { x: park.x[k], z: park.z[k], h: park.h[k], y: park.y[k], slope: park.py[k], steer: park.steer[k] });
-      liveP[k] = i + 1; what[i] = CAR; ref[i] = k; y[i] = park.y[k]; slope[i] = park.py[k]; fresh(i); return i;
+      liveP[k] = i + 1; what[i] = CAR; ref[i] = k; y[i] = park.y[k]; slope[i] = park.py[k]; high[i] = BODIES[park.body[k]].hei; fresh(i); return i;
     }
     const s = -id - 1, S = D.sim; if (liveT[s]) return liveT[s] - 1; if (ob.kind[o] !== KIND.car) return -1;
     const i = B.put(S.x[s], S.z[s], S.heading[s], S.len[s] / 2, S.wid[s] / 2, weightOf(D.bodyOf(s)), IMPACT.braked); if (i < 0) return -1;
     const v = S.speed[s], h = S.heading[s]; B.vx[i] = -Math.sin(h) * v; B.vz[i] = -Math.cos(h) * v; B.w[i] = 0; // (how it turned just now does not matter to it any more)
-    liveT[s] = i + 1; what[i] = RIDE; ref[i] = s; who[i] = S.serial[s]; y[i] = ob.y[o]; fresh(i); D.struck(s, who[i], B.x[i], B.z[i], h, STRUCK.stands); return i;
+    liveT[s] = i + 1; what[i] = RIDE; ref[i] = s; who[i] = S.serial[s]; y[i] = ob.y[o]; high[i] = BODIES[D.bodyOf(s)].hei; fresh(i); D.struck(s, who[i], B.x[i], B.z[i], h, STRUCK.stands); return i;
   }
   function fresh(i) { n++; phase[i] = SLIDES; t[i] = told[i] = since[i] = went[i] = age[i] = 0; dir[i] = 1; turns[i] = 0; moved[i] = 1; fast[i] = 0; round(i); }
   /** What stands or drives round it goes into `near`. */
@@ -77,10 +78,12 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
   function drop(i) { if (what[i] === CAR) liveP[ref[i]] = 0; else if (what[i] === RIDE) liveT[ref[i]] = 0; what[i] = 0; B.free(i); if (B.n < 1) B.n = 1; n--; }
 
   // ---- what is in the way of one -------------------------------------------------------------------------------------------------
+  /** Do loose ones i and j (or he) pass over each other? He flies: as soon as he is over its roof, or under it. */
+  function passes(i, j) { if (i !== ME && j !== ME) return Math.abs(y[i] - y[j]) > STOREY; const k = i === ME ? j : i; return mine.wings ? mine.y > y[k] + high[k] - AIR.onto || mine.y + AIR.high < y[k] : Math.abs(mine.y - y[k]) > STOREY; }
   /** In the other loose ones, and in him. */
   function deep(i, x, z, h, out, worst = 0) {
     for (let j = 0; j < B.n; j++) {
-      if (j === i || !B.on[j] || (j === ME && !active) || Math.abs((j === ME ? mine.y : y[j]) - (i === ME ? mine.y : y[i])) > STOREY) continue;
+      if (j === i || !B.on[j] || (j === ME && !active) || passes(i, j)) continue;
       const d = meet(x, z, h, B.hl[i], B.hw[i], B.x[j], B.z[j], B.h[j], B.hl[j], B.hw[j], E); if (d > worst) { worst = d; copy(out, E); out.j = j; out.o = -1; out.ux = out.uz = 0; }
     }
     return worst;
@@ -141,7 +144,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
   function sub(T) { if (n) for (let i = 1; i < B.n; i++) if (B.on[i]) creep(i, T); }
 
   // ---- once a picture --------------------------------------------------------------------------------------------------------------------
-  /** His own car as a body: where it is, how fast. kg Infinity: nothing moves it (somebody gets in). null: he is not in it, or up in the air. */
+  /** His own car as a body: where it is, how fast. kg Infinity: nothing moves it (somebody gets in). null: he is not in it. */
   function me(kg) { active = kg !== null; if (!active) return; B.hl[ME] = mine.hl; B.hw[ME] = mine.hw; B.weigh(ME, kg); B.x[ME] = mine.x; B.z[ME] = mine.z; B.h[ME] = mine.h; }
   const reachOf = (i) => { const l = B.hl[i], w = B.hw[i]; return Math.sqrt(l * l + w * w); };
   /** The traffic that has driven into a loose one, or into him. */
@@ -150,7 +153,7 @@ export function createLoose(ctx, { D, mine, col, ground, places = null, homes })
     for (let k = 0; k < o.count; k++) {
       const kind = o.kind[k], v = Math.abs(o.vx[k]) + Math.abs(o.vz[k]); if (kind < KIND.car || kind > KIND.train || v < 0.4 || o.open[k] === DRIVEN || skip(k)) continue;
       for (let i = 0; i < B.n; i++) {
-        if (!B.on[i] || (i === ME && !active)) continue; const dx = o.x[k] - B.x[i], dz = o.z[k] - B.z[i], r = reachOf(i) + o.r[k] + v * dt; if (dx * dx + dz * dz > r * r || Math.abs(o.y[k] - (i === ME ? mine.y : y[i])) > STOREY) continue;
+        if (!B.on[i] || (i === ME && !active)) continue; const dx = o.x[k] - B.x[i], dz = o.z[k] - B.z[i], r = reachOf(i) + o.r[k] + v * dt; if (dx * dx + dz * dz > r * r || (i === ME && mine.wings ? over(k) : Math.abs(o.y[k] - (i === ME ? mine.y : y[i])) > STOREY)) continue;
         if (kind !== KIND.train || i !== ME) runsInto(k, i, dt); // (him a tram shoves off its rails: offTrack() in src/driving.js)
         if (skip(k)) break;
       }

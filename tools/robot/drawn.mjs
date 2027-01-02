@@ -19,7 +19,7 @@ export const SOFT = new Set(['shrub', 'canopy', 'wire', 'parked bike', 'planting
 
 const DOOR = /door|leaf|leaves/i, NOT_DOOR = /frame|glass_dark/i;
 
-export async function collectDrawn({ THREE, world, ground, transit, cityLights, traffic, trees, furniture, people, buildArtProps, propsData, zlib, PUBLIC, src }) {
+export async function collectDrawn({ THREE, world, ground, transit, cityLights, traffic, trees, furniture, people, buildArtProps, propsData, zlib, PUBLIC, src, raw = null }) { // raw: fn(name, x0, y0, z0, ... z2) is given every triangle as it is instead, at any height (tools/test_flying_car.mjs --drawn)
   const names = [], nameId = new Map();
   const idOf = (n) => { let i = nameId.get(n); if (i === undefined) { i = names.length; names.push(n); nameId.set(n, i); } return i; };
   const out = [], seen = new Set(), doorFaces = [];
@@ -40,6 +40,7 @@ export async function collectDrawn({ THREE, world, ground, transit, cityLights, 
     }
   };
   function tri(id, x0, y0, z0, x1, y1, z1, x2, y2, z2, door, over = HI) {
+    if (raw) { raw(names[id], x0, y0, z0, x1, y1, z1, x2, y2, z2); return; }
     const top = Math.max(y0, y1, y2), bot = Math.min(y0, y1, y2);
     const x = (x0 + x1 + x2) / 3, z = (z0 + z1 + z2) / 3, low = LAND_BOXES.some((b) => x > b[0] && z > b[1] && x < b[2] && z < b[3]);
     if ((top < LO - 0.3 && !low) || bot > over + 1.2) return;

@@ -5,10 +5,11 @@
 // What the files are called stands in src/world-files.js: a script can never meet the files of another version, not in a cache either.
 import { setBaked } from './baked.js';
 import { ChunkedBatch } from './chunks.js';
+import { memory } from './memory.js';
 import { gone } from './updated.js';
 import { LATER, worldFile } from './world-files.js';
 
-const CORES = 4, FEW = 2; // up to so many cores: so many pieces of `later` are unpacked side by side; else all at once
+const CORES = 4, FEW = 2; // up to so many cores: so many pieces of `later` are unpacked side by side; else all at once. On a phone one after the other: each takes three times its size meanwhile
 
 let told = () => {};
 /** fn(name, got, all or 0): bytes of a file that the player waits for have come (src/loading.js). */
@@ -32,7 +33,7 @@ const readValues = (file) => ask({ valuesUrl: full(worldFile(`${file}.bin`)) }, 
 export async function readBaked(name) {
   if (name !== 'later') return readValues(name);
   const todo = [...LATER], came = [], lane = async () => { while (todo.length) came.push(await readValues(todo.shift())); };
-  await Promise.all(Array.from({ length: (globalThis.navigator?.hardwareConcurrency ?? CORES) > CORES ? todo.length : FEW }, lane));
+  await Promise.all(Array.from({ length: memory.room !== 'full' ? 1 : (globalThis.navigator?.hardwareConcurrency ?? CORES) > CORES ? todo.length : FEW }, lane));
   return came.every(Boolean);
 }
 

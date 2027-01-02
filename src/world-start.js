@@ -7,6 +7,7 @@
 //                     in the scene. main.js then compiles its shaders, lets it join the picture and calls
 //                     its update() from the next frame on. ctx.transit and others are filled in on the way.
 import { baked, breathe, inSteps } from './baked.js';
+import { bare } from './memory.js';
 import { bakedGround, fetchGround } from './ground.js';
 import { savedSurface } from './surface.js';
 import { streetKerbs } from './street-kerbs.js';
@@ -84,7 +85,7 @@ export async function startFirst(ctx, load, mark = () => {}) {
 
 export async function* startRest(ctx) {
   const { scene, start, ground, buildings, dayNight, culling, params } = ctx;
-  const outside = ctx.renderer.render && params.get('beyond') !== '0' ? loadBeyond() : null; // comes while the rest is made
+  const outside = ctx.renderer.render && params.get('beyond') !== '0' && !bare() ? loadBeyond() : null; // comes while the rest is made
   const walls = ctx.player?.cameraWay ? loadCameraFaces() : null; // what of the houses stops the camera besides their outlines
   const { data, river, roadnet, transit, surface } = await start.street();
   const nursery = ctx.renderer.render ? startNursery(ground.treePlan.trees, seasonNow(params), (TREE_DETAIL[ctx.preset] ?? TREE_DETAIL.high).leaf) : null; // the trees grow meanwhile

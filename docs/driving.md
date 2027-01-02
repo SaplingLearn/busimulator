@@ -9,7 +9,7 @@ Any parked car can be driven. All of it is in `src/driving.js`; the numbers are 
 | W, S | forward; brake, then reverse |
 | A, D | steer |
 | Space | handbrake; with A or D the tail comes round |
-| W and S together | a burnout: the front holds the car, the back wheels spin; with A or D it goes round its front wheels |
+| W and S together | a burnout: the front holds the car, the back wheels spin; with A or D the front wheels turn and the tail comes round them, slowly at first, and swings on when the key is let go (`whirl` in `src/car-pace.js`: why) |
 | Shift | the foot to the floor: more pull, and up to 70 mph instead of 45 on a long straight |
 | V | through the driver's eyes, and back |
 | mouse, arrows, wheel | look around, as everywhere, which never steers; a second later the view swings back to the front |
@@ -117,15 +117,24 @@ them and to the side where there is room, turned along the rails (`offTrack`); o
 - One stands parked near the start in every session, in a bay of Commonwealth Avenue 28 m from where the player begins (`theFuture` in `src/traffic.js`: it takes the place of whichever car would be there).
 - Up to 42 m/s (the player's own fast flight: 45), up to 180 m. Nothing held: it comes to rest and hovers.
 - It is the same box as on the road, asked with heights (`boxDepth(..., air)`, `spanAt` in `src/collision.js`). Trees' crowns and what stands up on the roofs are
-  bodies of its own. Along a wall it slides; from inside a passage it cannot rise through the ceiling; going up through a tree's leaves is allowed, or it would be caught there.
+  bodies of its own (`gather()`): crowns as eggs, and as boxes whatever is drawn higher than its building's outline or stands out of it (towers on a podium, bays, cornices,
+  scaffolds, canopies: `tall` in `roofs.json`, 22,500 of them) and the roofs of the shelters at the stops. From inside a passage it cannot rise through the ceiling; going up
+  through a tree's leaves is allowed, or it would be caught there. Rising under a cornice or a lamp's arm it slips out to the side (`AIR.slips`).
+- *Hits* are those of the ground ("Hits" above), by the same code: `inAir()` in `src/driving.js` is what the flight asks of it, and `asBody()`/`fromBody()` take the speed from
+  the flight instead of the wheels. It bounces off a little, turns when it is hit off its middle (3.5 rad/s at most; the view follows a little later), one hears and feels it. Slower than `IMPACT.quiet` it only
+  leans on what is there and slides along. Leaves and edges of roofs give a blow in space (`brushes()` in `src/flying-car.js`), leaves a softer one.
+- Who counts is a question of height (`passes()`): from `AIR.onto` under a car's real roof upwards it comes over it and hovers there; lower it runs into it and shoves it, parked or
+  driving. People at its height fall as before a car on the road (W held and faster than `HIT.bold`); else it stops before them. Well over them nothing happens.
+- A bus or a tram that drives into it takes it along; pinned between that and a wall it goes up and out (`AIR.lifts`), never into the wall.
 - It lands where all four wheels stand level: streets, walks, lawns, and the level empty pieces of 162 roofs that `npm run roofs` finds (`public/data/roofs.json`, after
   `collision`). Else it hovers and says so. There the roof is ground for the player's feet, and ends at its side as at a wall. Getting out: only when landed. Held F brings it back to a street.
-- Who is below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
+- Who is well below neither brakes nor falls (`src/life.js`, `src/obstacles.js`: bodies carry their height).
 - For the sound: `flies`, `air` (0 to 1), `thrust` (0 to 1) of `player.car`.
 - *Trail* (`src/flying-trail.js`): two ribbons of light from the jets along the way really flown, one draw call and only while there is one, 60 points a jet, gone 1.7 s later.
 - The wheels fold flat, jets and strips shine brighter (`fleet.jets`, `uJet` in `src/vehicle-paint.js`), the shadow stays on the ground.
 
-Test: `node --expose-gc tools/test_flying_car.mjs` (half a minute).
+Test: `node --expose-gc tools/test_flying_car.mjs` (a minute; `--only=hits`: what it runs into; `--drawn`: also where it fits into anything that is drawn, all over the campus).
+Still open: the wires over the tracks, and a few sign panels and eaves it can touch with a side; the boxes are as rough as the metre they are measured in.
 
 **Not there:** no damage, no signs or posts that bend, no car that falls over, no blinkers, no traffic rules for the player, no garages.
 

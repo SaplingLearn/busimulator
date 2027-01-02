@@ -8,6 +8,7 @@
 //               clock.night at which the lamps that light this spot come on.
 import { breathe } from './baked.js';
 import * as THREE from 'three';
+import { free, memory } from './memory.js';
 import { baked } from './baked.js';
 import { LAND_BOXES, landY } from './land.js';
 import { DECK_CELL, DECK_LOW, DECK_MAX, LAMP_MAX, lookUniforms } from './look.js';
@@ -22,12 +23,14 @@ export const LAMP_LIGHT = {
 };
 export const FIELD_KERB = 9, FIELD_WALL = 7;   // m: how far the two reach
 
-function texture(name, data, width, height, format, type) {
+/** once: nobody reads the numbers again (the field and the deck are asked by src/drift.js, src/shower.js, src/open-sky.js). */
+function texture(name, data, width, height, format, type, once = false) {
   const t = lookUniforms[name].value;
   t.image = { data, width, height };
   t.format = format; t.type = type;
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
+  if (once && memory.room !== 'full') t.onUpdate = () => { t.onUpdate = null; t.image = { data: null, width, height }; free(data); }; // (the graphics card has it)
 }
 
 /** footprints: public/data/building-footprints.json. */
@@ -76,6 +79,7 @@ export async function bakeFields({ bounds, surface, footprints }) {
       px[i * 2 + 1] = wall[i] < FIELD_WALL * FIELD_WALL ? half(Math.sqrt(wall[i])) : open;
     }
   }
+  free(kerb); free(wall); free(side);
   texture('lookField', px, w, h, THREE.RGFormat, THREE.HalfFloatType);
   lookUniforms.lookBox.value.set(minX, minZ, 1 / (w * CELL), 1 / (h * CELL));
 }
@@ -131,5 +135,6 @@ export async function bakeLamps({ minX, maxX, minZ, maxZ }, heads) {
     for (let k = 0; k < 3; k++) px[a + k] = Math.min(255, Math.round(255 * Math.sqrt(sum[b + k] * soft / LAMP_MAX)));
     px[a + 3] = e > 0 ? Math.round(255 * sum[b + 4] / e) : 128;
   }
-  texture('lookLamps', px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  free(sum);
+  texture('lookLamps', px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType, true);
 }
