@@ -551,10 +551,10 @@ function setQuality(name, explicit) {
 let changing = 0;
 async function remake(name, explicit) {
   const mine = ++changing, page = document.getElementById('changing'), bar = document.getElementById('changing-fill'), began = performance.now(), current = () => mine === changing;
-  const part = (n, all) => { if (current()) bar.style.width = `${Math.round(100 * Math.min(1, n / Math.max(1, all)))}%`; };
+  const part = (n, all) => { if (current()) bar.style.transform = `translateX(${Math.round(100 * Math.min(1, n / Math.max(1, all))) - 100}%)`; };
   crash.step(`the graphics are made ready: ${name}`);
   page.firstElementChild.textContent = explicit ? `Changing the graphics to ${name}` : 'Making the game run smoother';
-  bar.style.width = '0%'; page.hidden = false;
+  bar.style.transform = 'translateX(-100%)'; page.hidden = false;
   const turned = () => new Promise((ok) => { const late = setTimeout(ok, 250); requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); ok(); })); }); // (a hidden page gets no pictures)
   try {
     await turned(); await turned(); // it is on the screen before anything heavy begins

@@ -15,9 +15,9 @@
     <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A low-poly square with students before a stone chapel" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="icon" href="/favicon.ico?v=proto" sizes="48x48" />
+    <link rel="icon" href="/icon.svg?v=proto" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png?v=proto" />
     <link rel="preload" href="/menu/campus.webp" as="image" type="image/webp" />
     <link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/ui.css" />
@@ -28,7 +28,7 @@
       /* what lies on the picture alone: soft plates */
       #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
       #changing { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9em; color: var(--ui-ink); font: 700 calc(var(--ui-em) * 1.3)/1.3 var(--ui-font); background: rgba(var(--ui-dark), .72); }
-      #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
+      #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { height: 100%; background: #fff; border-radius: inherit; transform: translateX(-100%); transition: transform .3s linear; will-change: transform; }
       [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 2.6em; text-align: center; pointer-events: none; }
       :is(#hint, #notice) span { display: inline-block; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
@@ -142,7 +142,7 @@
       /* Play was pressed before all is there: how far it is, where Play was */
       #menu-load { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 4.4); width: 17em; max-width: calc(100vw - var(--ui-em) * 3.2); gap: .7em; align-items: stretch; }
       #loading-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap); color: var(--ui-quiet); } #loading-percent { font-size: 1.75em; font-weight: 700; line-height: 1; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
-      #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
+      #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { height: 100%; background: #fff; border-radius: inherit; transform: translateX(-100%); transition: transform .3s linear; will-change: transform; } /* (moved, not widened: so it glides on while the page is at work) */
 
       /* the ring of the focus, soft like the rest; in the list over the game the dot says it */
       #sign :is(button, summary, .slide input, .field textarea, .field input):focus-visible, :where(#sign) .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
