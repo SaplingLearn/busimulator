@@ -813,12 +813,16 @@ const after = /* glsl */ `
     float fresnel = f0 + (0.94 - f0) * g * g * g * g * g;
     vec3 R = V + 2.0 * c * n;
     R.z = abs(R.z);
-    vec3 mirror = glassMirror(R, at, axes, surfL, surfSeed, abs(surfN.y) < 0.3, full, min(surfF.x, surfF.y) / dist * 2.0);
+    vec3 mirror = vec3(0.0);
+    // two panes, not quite parallel: everything twice. (In a loop, and not written twice: the mirror is a good part of what the driver has to compile)
+    int panes = GLASS_LEVEL > 2 && full && surfK != ${SURFACE_KIND.mirror} && made.w > 0.5 && px < 0.03 ? 2 : 1;
+    for (int k = 0; k < panes; k++) {
+      vec3 R_ = R; vec2 at_ = at;
+      if (k > 0) { R_ = reflect(V, normalize(vec3(tilt + (one.zw - 0.5) * 0.02, 1.0))); R_.z = abs(R_.z); at_ += V.xy * (0.03 / -V.z); }
+      vec3 seen = glassMirror(R_, at_, axes, surfL, surfSeed, abs(surfN.y) < 0.3, full, min(surfF.x, surfF.y) / dist * 2.0);
+      mirror = k > 0 ? mix(mirror, seen, LIFE_SECOND * (1.0 - smoothstep(0.015, 0.03, px))) : seen;
+    }
     if (GLASS_LEVEL > 2 && full && surfK != ${SURFACE_KIND.mirror}) {
-      if (made.w > 0.5 && px < 0.03) { // two panes, not quite parallel: everything twice
-        vec3 R2 = reflect(V, normalize(vec3(tilt + (one.zw - 0.5) * 0.02, 1.0))); R2.z = abs(R2.z);
-        mirror = mix(mirror, glassMirror(R2, at + V.xy * (0.03 / -V.z), axes, surfL, surfSeed, abs(surfN.y) < 0.3, true, min(surfF.x, surfF.y) / dist * 2.0), LIFE_SECOND * (1.0 - smoothstep(0.015, 0.03, px)));
-      }
       #ifndef NO_LAMP_MAP
         if (lookState.x > 0.05 && abs(surfN.y) < 0.3) mirror += lifeLamps(cameraPosition + axes * surfV * dist, axes * R) * near;
       #endif
@@ -881,7 +885,7 @@ ${SHEET_VERTEX_PARS}#endif
 `;
 
 Object.assign(surfaceHooks, {
-  key: `glass-9`,
+  key: `glass-10`,
   vertexPars, vertex, pars, after,
   glass: '',
   prepare(material) { if (material.map) fillTable(material.map); },
