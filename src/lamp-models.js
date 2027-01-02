@@ -128,6 +128,10 @@ export async function createLampPosts(list, culling) {
     const key = Math.floor(l.x / LAMP_POSTS.cell) * 100003 + Math.floor(l.z / LAMP_POSTS.cell);
     let c = cells.get(key); if (!c) cells.set(key, (c = [])); c.push(l);
   }
+  await breathe();
+  for (const l of list) if (!T[l.look]) { tpl(l.look); await breathe(); }
+  const print = streetPrints();
+  await breathe();
   const merge = (cell, lod) => {
     let n = 0; for (const l of cell) n += tpl(l.look)[lod].pos.length + (l.banner != null ? B[lod][l.banner].pos.length : 0);
     const pos = new Float32Array(n), nor = new Float32Array(n), cl = new Float32Array(n), uv = new Uint16Array(n / 3 * 2);
@@ -155,7 +159,7 @@ export async function createLampPosts(list, culling) {
   for (const cell of cells.values()) { // a few shapes, a thousand places: quick, and 7 MB if it were baked
     parts.push({ geometry: () => merge(cell, 0), kind: 'lamp-post', far: LAMP_POSTS.nearFar }, { geometry: () => merge(cell, 1), kind: 'lamp-post-far', near: LAMP_POSTS.nearFar, far: LAMP_POSTS.far });
   }
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: streetPrints() });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: print });
   material.onBeforeCompile = (sh) => meltBeforeLens(sh, { wide: SLIM }); material.customProgramCacheKey = () => 'lamp-posts';
   const batch = await ChunkedBatch.make(parts, snowy(material, 'roofs'), 'lamp-posts', { facing: true, small: true, weld: true });
   batch.castShadow = false;

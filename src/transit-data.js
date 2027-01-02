@@ -26,6 +26,7 @@
 //      extra track. The portal is where the two main tracks end in the east: OpenStreetMap stops
 //      the surface rails where the line goes into tunnel.
 
+import { atOnce, eachOf } from './baked.js';
 import { ROAD_Y, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
 import { toWorld, fromWorld } from './frame.js';
 
@@ -280,7 +281,8 @@ function inward(p, which) {
  * @returns {{ ids: Set<number>, wb: number[], eb: number[], extras: number[],
  *   wbPts: number[], ebPts: number[], wbLayer: number[], wbLayerAt: Function }}
  */
-export function identifyBBranch(ground) {
+export const identifyBBranch = (ground) => atOnce(branchSteps(ground));
+function* branchSteps(ground) {
   const rails = ground.rails ?? [];
   const SEEDS = STOPS.filter((st) => st.seed !== false);
   const P = [];
@@ -289,7 +291,8 @@ export function identifyBBranch(ground) {
   const pDir = (i) => { const L = Math.hypot(P[i * 2 + 2] - P[i * 2], P[i * 2 + 3] - P[i * 2 + 1]); return [(P[i * 2 + 2] - P[i * 2]) / L, (P[i * 2 + 3] - P[i * 2 + 1]) / L]; };
 
   const selected = new Set();
-  rails.forEach((r, i) => {
+  for (const [i, r] of rails.entries()) {
+    yield; // a frame may pass here (src/baked.js inSteps)
     const pts = resample(r.pts, 2);
     let alongside = 0, close = 0;
     for (let k = 0; k + 1 < pts.length; k += 2) {
@@ -315,7 +318,7 @@ export function identifyBBranch(ground) {
       if (Math.abs((sx * ux + sz * uz) / sl) > Math.cos((25 * Math.PI) / 180)) close++;
     }
     if (alongside >= 3 && close / alongside >= 0.8) selected.add(i);
-  });
+  }
 
   // grow end to end
   const JOIN = 0.5, TURN = Math.cos((35 * Math.PI) / 180);
@@ -328,6 +331,7 @@ export function identifyBBranch(ground) {
   for (let changed = true; changed;) {
     changed = false;
     for (const a of [...selected]) {
+      yield;
       for (let b = 0; b < rails.length; b++) {
         if (selected.has(b)) continue;
         if ([0, 1].some((ea) => [0, 1].some((eb) => continues(a, ea, b, eb)))) { selected.add(b); changed = true; }
@@ -444,8 +448,10 @@ export function wireHeight(s, messenger = false, D = DIMS) {
  * Everything about the line that is not drawing: see the header comment.
  * @param ground parsed public/data/ground.json
  */
-export function buildTransitLayout(ground, D = DIMS) {
-  const id = identifyBBranch(ground);
+export const buildTransitLayout = (ground, D) => atOnce(layoutSteps(ground, D));
+/** The same, for inSteps() (src/baked.js). */
+export function* layoutSteps(ground, D = DIMS) {
+  const id = yield* branchSteps(ground);
   const step = D.sampleStep;
 
   // centre line: walk the outbound track every `step` m, pair each point with the nearest point
@@ -453,6 +459,7 @@ export function buildTransitLayout(ground, D = DIMS) {
   const wbS = resample(id.wbPts, step);
   const raw = [];
   for (let k = 0; k + 1 < wbS.length; k += 2) {
+    if (k % 64 === 0) yield;
     const x = wbS[k], z = wbS[k + 1];
     const e = nearestOn(id.ebPts, x, z);
     const w = nearestOn(id.wbPts, x, z);
@@ -572,8 +579,8 @@ export function buildTransitLayout(ground, D = DIMS) {
       }
     }
   };
-  for (const r of ground.roads ?? []) consider(r, 'road');
-  for (const p of ground.paths ?? []) consider(p, 'path');
+  yield* eachOf(ground.roads ?? [], 32, (r) => consider(r, 'road'));
+  yield* eachOf(ground.paths ?? [], 32, (p) => consider(p, 'path'));
   crossings.sort((a, b) => a.s0 - b.s0);
   const gaps = [];
   for (const c of crossings) {
@@ -628,6 +635,7 @@ export function buildTransitLayout(ground, D = DIMS) {
   // straight reservation in the west (the crossover east of Packard's Corner), from there jersey barriers;
   // both open at every crossing and stop at the platforms, whose own back treatment takes over
   // (at Packard's Corner the inbound platform's back is the same jersey barrier).
+  yield;
   const lastStop = stops[stops.length - 1];
   let fenceEnd = length;
   const prevStop = stops.filter((st) => st.s1 < lastStop.s0 - 50).pop() ?? lastStop;
@@ -715,6 +723,7 @@ export function buildTransitLayout(ground, D = DIMS) {
     }
   }
 
+  yield;
   // ---- collision ------------------------------------------------------------------------------
   // Thin walls (world x/z segments): the reservation fence and barrier (open at every crossing),
   // platform back fences / railings / barriers, the rail across Blandford's platform
@@ -824,4 +833,13 @@ export function buildTransitLayout(ground, D = DIMS) {
     poles, outerPoles,
     walls,
   };
+}
+
+/** The roofs of the shelters on the platforms, for who comes from above (src/flying-car.js): fn(x, z, half along, half across, lowest, top, heading). Shapes: src/transit.js. */
+export function shelterRoofs(layout, fn) {
+  const D = layout.D, q = {}; for (const st of layout.stops) for (const sh of st.shelters) {
+    const back = D.platformEdge + st.width, [d0, d1, y0, y1, more] = sh.kind === 'redgreen' ? [back - D.shelterDepth - 0.75, back - 0.15, 2.72, 3.4, 0.3] : sh.kind === 'canopy' ? [back - 2.75, back - 0.15, 2.6, 3.1, 0] : sh.kind === 'wavy' ? [D.platformEdge + 0.3, back - 0.1, 2.5, 3.4, 0] : sh.kind === 'bus' ? [back - 1.85, back - 0.15, 2.2, 2.66, 0.1] : [back - 1.5, back - 0.2, 2.35, 2.95, 0];
+    const n = Math.max(1, Math.round((sh.s1 - sh.s0) / 8)), l = (sh.s1 - sh.s0) / n; // (along a bend: in pieces)
+    for (let k = 0; k < n; k++) { const s = sh.s0 + l * (k + 0.5), y = layout.platformY(st, s); layout.at(s, q); const nx = (q.ox / q.h) * sh.side, nz = (q.oz / q.h) * sh.side, d = q.h + (d0 + d1) / 2; fn(q.x + nx * d, q.z + nz * d, l / 2 + more, (d1 - d0) / 2, y + y0, y + y1, Math.atan2(-nz, nx)); }
+  }
 }

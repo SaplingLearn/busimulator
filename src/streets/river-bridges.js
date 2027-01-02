@@ -10,10 +10,10 @@
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from 'three';
 import { atOnce, baked, hasBaked } from '../baked.js';
 import { ChunkedBatch } from '../chunks.js';
-import { KERB, createDecks, markDecks, markSteps } from './decks.js';
-import { big, createFaces, pickFaces } from '../camera-faces.js';
+import { KERB, deckSteps, markDecks, markSteps } from './decks.js';
+import { big, faceSteps, pickSteps } from '../camera-faces.js';
 import { edge } from '../world-edge.js';
-import { deckLamps } from './deck-lamps.js';
+import { deckLampSteps } from './deck-lamps.js';
 import { splitPaint } from './deck-paint.js';
 import { Kit, MuteKit, batchLook, netsLook, netsMaterial, structureMaterial } from './mesh-kit.js';
 import { buildBridges } from './bridges.js';
@@ -40,7 +40,7 @@ export const planRiverBridges = (o) => atOnce(planSteps(o));
  */
 const DRAWN = 'river-structures';
 function* planSteps({ data, river, surface = null, collision = null, net = null, keep = false }) {
-  const decks = createDecks(data), have = keep && hasBaked(DRAWN), K = have ? new MuteKit() : new Kit();
+  const decks = yield* deckSteps(data), have = keep && hasBaked(DRAWN), K = have ? new MuteKit() : new Kit();
   if (!decks.legs.length) return null;
   const paint = net ? yield* splitPaint(net, decks) : null; // what the network paints on a deck is drawn here
   yield; // a frame may pass here (src/baked.js inSteps)
@@ -72,9 +72,9 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
   const plan = yield* planSteps({ data, river, surface, collision, net, keep: true });
   if (!plan) return { decks: null, bindSky() {}, attach() {}, update() {}, stats: () => 'river: the map data moved, nothing raised' };
   const { decks, water, counts } = plan;
-  const batch = batchLook(ChunkedBatch.thaw(plan.drawn, snowy(structureMaterial(), 'bridges'))), nets = plan.woven && netsLook(ChunkedBatch.thaw(plan.woven, netsMaterial()));
-  const picked = facesOf(plan.drawn); yield;
-  const faces = createFaces(picked.broad), beams = createFaces(picked.slim); beams.slim = true; yield; // what the camera must not go through
+  const batch = batchLook(yield* ChunkedBatch.thawSteps(plan.drawn, snowy(structureMaterial(), 'bridges'))), nets = plan.woven && netsLook(yield* ChunkedBatch.thawSteps(plan.woven, netsMaterial()));
+  const picked = yield* facesOf(plan.drawn);
+  const faces = yield* faceSteps(picked.broad), beams = yield* faceSteps(picked.slim); beams.slim = true; yield; // what the camera must not go through
   plan.drawn = plan.woven = null; // the plan stays, these 54 MB need not
   // the river's openings go into the railway cut's mask (src/transit.js), which so comes before the low ground
   // (src/ground.js has the order): one draw call for both, always drawn (a few hundred triangles and no colour)
@@ -97,9 +97,11 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
     ctx.boat?.meet(0, true, x, z, -rower.rotation.y, 4.8, 5.4); rower.visible = ctx.culling ? ctx.culling.sphereVisible(x, 0, z, 6, 420) : true;
   }
   const race = createRegatta(scene, boat); // eight more on a race day; that one stays in then
+  yield;
   collision.addWalls(plan.walls, 'river');
+  yield;
 
-  decks.lamps = (placed) => deckLamps(decks, placed, { data, extra: plan.lamps });
+  decks.lamps = (placed) => deckLampSteps(decks, placed, { data, extra: plan.lamps });
 
   const skyline = createSkyline(), life = createWaterLife(water); // what the river mirrors from beyond the picture; fish, rings, the boat's wake
   const ball = new Sphere(new Vector3(), water.reach + 6);
@@ -170,11 +172,11 @@ export function* riverSteps({ scene, data, river, collision, surface, net = null
 }
 const BROAD = { long: 0.6, wide: 0.6 }; // m: narrower is a beam: of the bridge's arches he walks through between the posts
 /** The large faces of the structures (not the rails and beams of its finer tiers) in and round the player's world. */
-function facesOf({ attributes, index, chunks, indices, verts }) {
+function* facesOf({ attributes, index, chunks, indices, verts }) {
   const pos = attributes.position.array, list = [], keep = (t) => edge.distance((t[0] + t[3] + t[6]) / 3, (t[2] + t[5] + t[8]) / 3) > -25;
   for (let i = 0, from = 0; i < chunks.count; i++) { const count = index ? indices[i] : verts[i]; if (chunks.kind[i] === 'river-main') list.push({ pos, idx: index, from, count }); from += count; }
   const wide = (t) => big(t, BROAD);
-  return { broad: pickFaces(list, (t) => wide(t) && keep(t)), slim: pickFaces(list, (t) => !wide(t) && keep(t)) };
+  return { broad: yield* pickSteps(list, (t) => wide(t) && keep(t)), slim: yield* pickSteps(list, (t) => !wide(t) && keep(t)) };
 }
 const ballOf = (ring) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return new Sphere(new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0) / 2); };
 /** Both masks as one mesh, the river's triangles first: `cut` takes the river's shader (aOpen 1: to the far plane). */

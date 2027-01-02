@@ -34,6 +34,7 @@
 // This file imports only three.js, so it also runs under node.
 
 import * as THREE from 'three';
+import { atOnce } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
 import { FEET, FOUND, POSE, SIT_TIME } from './poses.js';
 import { nowInYear } from './season-choice.js';
@@ -1829,7 +1830,7 @@ function settle(B) {
  * Build the body geometry. lod 0: near (the player and people within ~11 m), 1: middle distance,
  * 2: distant (beyond ~23 m, 284 triangles; see people_distantGeometry).
  */
-export function buildPersonGeometry(lod = 0) {
+function* personGeometrySteps(lod = 0) {
   if (lod === 3) return people_shadowGeometry();
   if (lod >= 2) return people_distantGeometry();
   const near = lod === 0;
@@ -1880,6 +1881,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.1, caps: [false, false] });
   B.end();
 
+  yield;
   // ---- arms, hands ----
   for (const side of [-1, 1]) {
     const [ua, fa, ha] = side < 0 ? [P_.uarmL, P_.farmL, P_.handL] : [P_.uarmR, P_.farmR, P_.handR];
@@ -1939,6 +1941,7 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- legs, shoes ----
   for (const side of [-1, 1]) {
     const [th, sh, ft] = side < 0 ? [P_.thighL, P_.shinL, P_.footL] : [P_.thighR, P_.shinR, P_.footR];
@@ -1995,10 +1998,12 @@ export function buildPersonGeometry(lod = 0) {
     }
   }
 
+  yield;
   // ---- head, ears, hair, beard: src/character-head.js ----
   buildHead(B, { tube, gridTris, pathTube, ellipsoid, PART, PART2, SLOT, BONE, REGION }, lod);
   const onHead = (phi, th, s, out = [0, 0, 0]) => headPoint(phi, th, s, out);
 
+  yield;
   // ---- headwear ----
   B.begin({ region: REGION.none, part: PART.cap });
   headShell(B, { s: near ? 1.105 : 1.17, segs: S.hair, rings: S.hairRings, phiMax: edge(1.17, 1.40, 1.52), slot: T.headwear, hem: near, bump: (ph) => 0.03 * smoothstep(ph, 0.2, 0.9) });
@@ -2050,6 +2055,7 @@ export function buildPersonGeometry(lod = 0) {
     B.end();
   }
 
+  yield;
   // ---- clothes on the torso ----
   const cloth = torso;
   const torsoZ = (y, back, x = 0) => { // front (or back) surface z of the torso at height y, x to the side
@@ -2110,6 +2116,7 @@ export function buildPersonGeometry(lod = 0) {
   ]), { segs: near ? 14 : 6, exp: 2.2, caps: [false, false], bindFn: legBind });
   B.end();
 
+  yield;
   // ---- bags ----
   B.begin({ region: REGION.torso, part: PART.backpack });
   tube(B, keep([
@@ -2165,8 +2172,11 @@ export function buildPersonGeometry(lod = 0) {
 
   people_moreParts(B, { near, S, keep, torsoZ, laid, over, lies, onHead });
 
+  yield;
   return packGeometry(settle(B), `person-lod${lod}`);
 }
+
+export const buildPersonGeometry = (lod = 0) => atOnce(personGeometrySteps(lod));
 
 function packGeometry(B, name) {
   const geo = new THREE.BufferGeometry();
@@ -2527,6 +2537,8 @@ export function personGeometry(lod = 0) {
   if (!_geoCache.has(lod)) _geoCache.set(lod, buildPersonGeometry(lod));
   return _geoCache.get(lod);
 }
+/** The same, for inSteps() (src/baked.js): made ahead, so that nobody waits for it later. */
+export function* personSteps(lod) { if (!_geoCache.has(lod)) { const g = yield* personGeometrySteps(lod); if (!_geoCache.has(lod)) _geoCache.set(lod, g); } return _geoCache.get(lod); }
 
 /**
  * Count the triangles that are actually drawn (not collapsed) for a given look mask.

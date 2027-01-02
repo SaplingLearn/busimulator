@@ -1,5 +1,5 @@
 /* Shown only where a gamepad is connected (has-pad) or in hand (pad): src/gamepad.js */
-#menu-help .pad { display: none; }
-body.has-pad #menu-help .pad { display: grid; }
+#menu-help dl > .pad { display: none; }
+body.has-pad #menu-help dl > .pad { display: grid; }
 /* the middle of the view from above, which A takes */
 body.pad #overview::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -13px 0 0 -13px; border: 2px solid var(--ui-ink); border-radius: 50%; box-shadow: 0 0 0 1px rgba(var(--ui-dark), .5); pointer-events: none; }

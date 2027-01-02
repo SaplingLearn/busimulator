@@ -43,7 +43,7 @@ const code = (y) => Math.max(LAND, Math.min(255, Math.round(y / HALF) + LAND));
 export function* enterHouses(M, position, index, paint, count = (index ?? position).count) {
   const big = M.big ??= new Float32Array(M.top.length), c = [0, 0, 0], p = new Float64Array(9), { x0, x1, z0, z1 } = M.box;
   for (let i = 0; i + 2 < count; i += 3) {
-    if (i % 12000 === 0 && i) yield;
+    if (i % 3000 === 0 && i) yield;
     const ia = index ? index.getX(i) : i, ib = index ? index.getX(i + 1) : i + 1, ic = index ? index.getX(i + 2) : i + 2;
     const ax = position.getX(ia), az = position.getZ(ia); if (ax < x0 || ax > x1 || az < z0 || az > z1) continue;
     const ay = position.getY(ia), bx = position.getX(ib), by = position.getY(ib), bz = position.getZ(ib), cx = position.getX(ic), cy = position.getY(ic), cz = position.getZ(ic);
@@ -71,8 +71,10 @@ export function* enterHouses(M, position, index, paint, count = (index ?? positi
   }
 }
 /** Crowns: { x, z, h, w }. bare 0 in leaf .. 1 bare; tint: their colour, linear. */
-export function enterTrees(M, trees, tint = [0.10, 0.155, 0.035]) {
+export function* enterTrees(M, trees, tint = [0.10, 0.155, 0.035]) {
+  let n = 0;
   for (const t of trees) {
+    if (++n % 200 === 0) yield; // (all ten thousand at once were the longest picture after the player was in: 60 ms)
     const R = (t.w ?? 5) / 2, k = 0.8 + 0.4 * hash(Math.round(t.x), Math.round(t.z)), warm = (t.kind === 'willow' ? 1.35 : 1) * (0.9 + 0.2 * hash(Math.round(t.z), Math.round(t.x)));
     for (let z = t.z - R; z <= t.z + R; z += CELL / 2) for (let x = t.x - R; x <= t.x + R; x += CELL / 2) {
       const d = Math.hypot(x - t.x, z - t.z) / R; if (d > 1) continue;
@@ -83,19 +85,19 @@ export function enterTrees(M, trees, tint = [0.10, 0.155, 0.035]) {
   }
 }
 /** Bridges: every raised way of decks.js, a slab with air under it. */
-export function enterDecks(M, decks, tint = [0.16, 0.155, 0.14]) {
-  for (const l of decks?.legs ?? []) for (let s = 0; s <= l.length; s += CELL / 2) {
+export function* enterDecks(M, decks, tint = [0.16, 0.155, 0.14]) {
+  for (const l of decks?.legs ?? []) { yield; for (let s = 0; s <= l.length; s += CELL / 2) {
     const p = decks.station(l, s); if (p.y < 1.8) continue;
     for (let u = -p.l; u <= p.r; u += CELL / 2) {
       const o = at(M, p.x + p.nx * u, p.z + p.nz * u); if (o < 0 || M.top[o] > code(p.y + 1)) continue;
       M.top[o] = code(p.y + 1.1); M.base[o] = code(p.y - l.thick); M.face[o] = 1 + Math.floor((((Math.atan2(p.nz, p.nx) + (u < 0 ? Math.PI : 0)) / (2 * Math.PI) + 1) % 1) * 250);
       const k = l.kind === 'rail' ? 0.4 : 1; M.red[o] = byte(tint[0] * k); M.green[o] = byte(tint[1] * k); M.blue[o] = byte(tint[2] * k);
     }
-  }
+  } }
 }
 /** Where there is water: near(x, z) metres to the bank in the water, 0 on land. */
 export function* enterWater(M, near) {
-  for (let r = 0, o = 0; r < M.h; r++) { if (r % 60 === 59) yield; for (let c = 0; c < M.w; c++, o++) if (M.top[o] === LAND && near(M.box.x0 + (c + 0.5) * CELL, M.box.z0 + (r + 0.5) * CELL) > 0.5) M.top[o] = 0; }
+  for (let r = 0, o = 0; r < M.h; r++) { if (r % 8 === 7) yield; /* a millisecond: who goes on has 3 a picture */ for (let c = 0; c < M.w; c++, o++) if (M.top[o] === LAND && near(M.box.x0 + (c + 0.5) * CELL, M.box.z0 + (r + 0.5) * CELL) > 0.5) M.top[o] = 0; }
 }
 /**
  * Lights: quads of n lit windows (position: 4 vertices each, one after the other; col: rgb of a vertex; on, off: hours 12..36, 2 values a vertex
@@ -105,7 +107,7 @@ export function* enterLights(M, { position, col, sched, n, gain }, heads) {
   const { x0, x1, z0, z1 } = M.box, pos = position?.array, L = [], put = (x, z, k) => { const o = at(M, x, z); if (o < 0) return; M.next.push(M.light[o]); M.of.push(k); M.light[o] = M.next.length - 1; };
   let k = 0;
   for (let q = 0; q < n; q++) {
-    if (q % 4000 === 3999) yield;
+    if (q % 1000 === 999) yield;
     const i = q * 12, x = pos[i], z = pos[i + 2]; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     const ux = pos[i + 3] - x, uy = pos[i + 4] - pos[i + 1], uz = pos[i + 5] - z, vx = pos[i + 9] - x, vy = pos[i + 10] - pos[i + 1], vz = pos[i + 11] - z;
     const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, l = Math.hypot(nx, nz), w = Math.hypot(ux, uz); if (l < 0.05 || w * Math.abs(vy) < 0.15) continue;
@@ -221,9 +223,9 @@ export function createSkyline() {
     }
     const town = ctx.beyond?.town.geometry, tint = town?.attributes.color; // outside the map
     if (town) yield* enterHouses(map, town.attributes.position, town.index, (i, o) => { o[0] = tint.getX(i); o[1] = tint.getY(i); o[2] = tint.getZ(i); });
-    enterDecks(map, ctx.decks); yield;
+    yield* enterDecks(map, ctx.decks);
     const season = seasonNow(ctx.params);
-    enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
+    yield* enterTrees(map, [...(ctx.ground?.treePlan?.trees ?? []), ...(ctx.beyond?.trees ?? [])], season === 'autumn' ? [0.23, 0.12, 0.03] : season === 'winter' ? [0.075, 0.065, 0.055] : undefined); yield;
     const lit = ctx.cityLights?.group.getObjectByName('citylights-windows'), A = lit?.geometry.attributes;
     yield* enterLights(map, { position: A?.position, col: A?.wcol.array, sched: A?.sched.array, n: A ? A.position.count / 4 : 0, gain: lit?.material.uniforms.uIntensity.value ?? 1 }, ctx.cityLights?.headPoints);
     M = map; ready = true;

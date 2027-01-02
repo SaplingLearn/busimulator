@@ -157,7 +157,7 @@ Written by `node tools/sound_table.mjs` from `tools/sound/rows.mjs`; the test ho
 | Own car | Where a browser cannot make them | an older, simpler motor | `car_start` `car_stop` `car_idle` `car_low` `car_mid` `car_high` `car_skid` | `src/sound.js:168` | done |
 | Own car | The brakes | they sing a little when it comes to a stop gently | `car_squeal` | `src/sound.js:169` | done |
 | Own car | Tyres | by speed and ground; wet | `tyre_dry` `tyre_wet` `tyre_brick` `tyre_grass` | `src/sound.js:164` | done |
-| Own car | A kerb |  | `car_kerb` | `src/driving.js:196` | done |
+| Own car | A kerb | one an axle, by how hard | `car_kerb` | `src/driving.js:163` | done |
 | Own car | A wall, another car | by speed | `car_bump` | `src/driving.js:198` | done |
 | Own car | The horn | E: each model its own chord, as long as it is held; twice quickly: its tune | - | `src/car-sound.js:65` | done |
 | Funny | Whoever stands near a horn | jumps or laughs, now and then | `yelp` `gasp` `laugh` | `src/sound.js:187` | done |

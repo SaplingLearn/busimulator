@@ -56,7 +56,7 @@ function palette(rgb, madeOf) {
  * The cut. S: what always shows and throws a shadow; Sc: its relief, seen from near; lit: what shines at night.
  * k: { L, D, P, H, strip, rgb, madeOf } of src/transit.js.
  */
-export function drawCut({ S, Sc, lit }, k) {
+export function* drawCut({ S, Sc, lit }, k) {
   const { L, D, P, H, rgb, madeOf } = k, c = palette(rgb, madeOf), T = D.parapetHeight, bed = (s) => L.profileY(s);
   const w = (s) => H(s) + D.cutWall, at = (s, l, y) => P(s, l, y, 0);
   const range = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n); };
@@ -72,6 +72,7 @@ export function drawCut({ S, Sc, lit }, k) {
 
   for (let i = 0; i + 1 < fine.length; i++) { const a = fine[i], b = fine[i + 1]; S.quad(P(a, -w(a), -0.02), P(b, -w(b), -0.02), P(b, w(b), -0.02), P(a, w(a), -0.02), c.wallLow); }
   for (const m of [1, -1]) {
+    yield;
     // the retaining wall and the inside of the parapet in one; the outside; the coping
     for (let i = 0; i + 1 < fine.length; i++) {
       const a = fine[i], b = fine[i + 1], la = m * w(a), lb = m * w(b), foot = [bed(a) - 0.3, bed(b) - 0.3], mid = [Math.min(-0.15, (foot[0] - 0.3) * 0.45), Math.min(-0.15, (foot[1] - 0.3) * 0.45)];
@@ -104,6 +105,7 @@ export function drawCut({ S, Sc, lit }, k) {
     { const s = D.cutLength, l = m * (w(s) + thick / 2); box(S, s - 0.325, s + 0.325, l - 0.325, l + 0.325, RAIL_DROP * -1, 1.75, c.wall); box(S, s - 0.4, s + 0.4, l - 0.4, l + 0.4, 1.75, 1.9, c.coping); S.quad(at(s - 0.4, l - 0.4, 1.75), at(s + 0.4, l - 0.4, 1.75), at(s + 0.4, l + 0.4, 1.75), at(s - 0.4, l + 0.4, 1.75), c.coping); }
   }
 
+  yield;
   // ---- the front: one flat arch from wall to wall
   const W = w(0), M = H(0) + D.tunnelHalfWidth, d = D.cutDepth, rise = D.tunnelHeight - ARCH.springing, R = (M * M + rise * rise) / (2 * rise);
   const arch = Array.from({ length: ARCH.n + 1 }, (_, i) => { const l = -M + (2 * M * i) / ARCH.n; return [l, -d + D.tunnelHeight - R + Math.sqrt(R * R - l * l)]; });
@@ -124,6 +126,7 @@ export function drawCut({ S, Sc, lit }, k) {
   }
   across(Sc, [[0, -0.02], [0.12, -0.12], [0.12, -0.24], [0, -0.26]], -W, W, c.coping);
 
+  yield;
   // ---- the tunnel: level (what it does towards Kenmore is NOT RESOLVED), darker and darker
   const deep = [0, -3, -8, -18, -40], section = [[-M, -d - 0.05], ...arch, [M, -d - 0.05]];
   const shade = (s) => { const t = Math.min(1, -s / 12); return c.opening.map((v, i) => v + (c.deep[i] - v) * t); };

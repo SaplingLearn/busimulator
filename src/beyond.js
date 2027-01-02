@@ -113,7 +113,7 @@ function groundMesh(px, meta) {
   return mesh;
 }
 /** Lines: [kind, corners, x, z, ...] in decimetres; kind 0: the double yellow line in the middle, 1: white dashes, 2: a white line. */
-function linesBatch(L, meta) {
+function* lineSteps(L, meta) {
   const cells = new Map(), B = meta.bounds, STEP = 96; // m of a line in one part: eight dashes
   const add = (kind, p) => {
     const cell = [Math.floor(p[0] / CELL_SIZE), Math.floor(p[1] / CELL_SIZE)], key = cell.join(); if (!cells.has(key)) cells.set(key, { cell, b: new FlatBuilder() });
@@ -123,6 +123,7 @@ function linesBatch(L, meta) {
     else for (const e of [-0.15, 0.15]) b.ribbon(p, 0.055 + e, 0.055 - e, y, yellow);
   };
   for (let i = 0; i < L.length;) {
+    yield;
     const kind = L[i], n = L[i + 1]; let p = [L[i + 2] / 10, L[i + 3] / 10], len = 0;
     for (let k = 1; k < n; k++) {
       let ax = p.at(-2), az = p.at(-1); const bx = L[i + 2 + k * 2] / 10, bz = L[i + 3 + k * 2] / 10;
@@ -132,7 +133,7 @@ function linesBatch(L, meta) {
     if (p.length > 2 && len > 0.5) add(kind, p);
     i += 2 + n * 2;
   }
-  const mesh = new ChunkedBatch([...cells.values()].map(({ cell, b }) => ({ geometry: b.geometry(), kind: 'beyond-lines', far: 380, cell, noShadow: true })), groundMaterials().road, 'beyond-lines');
+  const mesh = yield* ChunkedBatch.makeSteps([...cells.values()].map(({ cell, b }) => ({ geometry: () => b.geometry(), kind: 'beyond-lines', far: 380, cell, noShadow: true })), groundMaterials().road, 'beyond-lines');
   mesh.renderOrder = -10.8; mesh.receiveShadow = true; mesh.userData.shadowSeen = true;
   return mesh;
 }
@@ -140,13 +141,13 @@ function linesBatch(L, meta) {
 export async function createBeyond(ctx, load) {
   const pack = await load; if (!pack) return null;
   const t0 = performance.now(), { meta, arrays: A, px, town: made } = pack, group = new THREE.Group(); group.name = 'beyond';
-  const ground = groundMesh(px, meta), lines = A.lines?.length ? linesBatch(A.lines, meta) : null; group.add(ground); if (lines) group.add(lines);
+  const ground = groundMesh(px, meta), lines = A.lines?.length ? await inSteps(lineSteps(A.lines, meta)) : null; group.add(ground); if (lines) group.add(lines);
   await breathe();
-  const material = beyondMaterial(), town = ChunkedBatch.thaw(made, material);
+  const material = beyondMaterial(), town = await ChunkedBatch.thawing(made, material);
   town.castShadow = false; town.receiveShadow = false; town.userData.shadowSeen = true; group.add(town);
   const skirt = ctx.ground?.group.getObjectByName('ground-skirt'); if (skirt) skirt.visible = false;
   const kinds = meta.latin.map((latin) => ({ latin })), trees = [], B = meta.bounds;
-  for (let i = 0; i < A.treeKind.length; i++) { const t = treeAt(A.trees[i * 2] / 10, A.trees[i * 2 + 1] / 10, 'side', { kind: A.treeKind[i] || -1, dbh: A.treeSize[i], room: 99 }, kinds); t.out = Math.max(B.minX - t.x, t.x - B.maxX, B.minZ - t.z, t.z - B.maxZ) > 150; trees.push(t); }
+  for (let i = 0; i < A.treeKind.length; i++) { if (!(i & 127)) await breathe(); const t = treeAt(A.trees[i * 2] / 10, A.trees[i * 2 + 1] / 10, 'side', { kind: A.treeKind[i] || -1, dbh: A.treeSize[i], room: 99 }, kinds); t.out = Math.max(B.minX - t.x, t.x - B.maxX, B.minZ - t.z, t.z - B.maxZ) > 150; trees.push(t); }
   const lamps = new Float32Array(A.lampKind.length * 3); for (let i = 0; i < A.lampKind.length; i++) lamps.set([A.lamps[i * 2] / 10, A.lamps[i * 2 + 1] / 10, A.lampKind[i]], i * 3);
   const ms = performance.now() - t0, late = material.userData.uLate.value, ease = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
   return {

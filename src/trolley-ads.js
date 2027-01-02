@@ -16,6 +16,7 @@
 // (No commas: print-letters.js cuts them off at the line.)
 //   paintSheet(g)    paints everything; said(): every word that was painted
 import * as THREE from 'three';
+import { atOnce, eachOf } from './baked.js';
 import { PAD, textWidth, write } from './print-letters.js';
 import { sparing } from './memory.js';
 
@@ -211,23 +212,28 @@ export const PICTURES = { WRAP, KING, QUEEN, SHORT, POSTER };
 /** The cars' numbers: invented, four digits; the first eight for the low car, the others for the high one. */
 export const CAR_NUMBERS = [8, 7].flatMap((k) => Array.from({ length: 8 }, (_, i) => `${k}${(i * 37 + k * 13) % 90 + 10}${(i * 7) % 10}`));
 
-export function paintSheet(g) {
+export const paintSheet = (g) => atOnce(paintSteps(g));
+function* paintSteps(g) {
   const put = (f, draw) => { const [x, y, w, h] = f; g.save(); g.beginPath(); g.rect(x - PAD, y - PAD, w + 2 * PAD, h + 2 * PAD); g.clip(); g.translate(x, y); draw(g, w, h); g.restore(); };
   g.fillStyle = '#101214'; g.fillRect(0, 0, SHEET.w, SHEET.h);
-  for (const [fields, art] of [[WRAPS, WRAP], [KINGS, KING], [QUEENS, QUEEN], [SHORTS, SHORT], [POSTERS, POSTER], [[MAP], [lineMap]]]) art.forEach((draw, i) => put(fields[i], draw));
+  for (const [fields, art] of [[WRAPS, WRAP], [KINGS, KING], [QUEENS, QUEEN], [SHORTS, SHORT], [POSTERS, POSTER], [[MAP], [lineMap]]]) yield* eachOf(art, 1, (draw, i) => put(fields[i], draw));
   const LED = '#ffb43a', dark = (r, i, text, h, color = LED, w = 0.15) => put(cell(r, i), (c, W, H) => { back(c, '#0b0c0d', W, H); say(c, text, W / 2, (H + h) / 2, h, color, { align: 0.5, max: W - 16, weight: w }); });
   ["PACKARD'S CORNER", 'KENMORE'].forEach((t, i) => { dark(DEST, i, t, 40); dark(WHO, i, t, 32); });
+  yield;
   for (let i = 0; i < MINUTES.n; i++) dark(MINUTES, i, i ? `${i} MIN` : 'NOW', 34);
+  yield;
   CAR_NUMBERS.forEach((t, i) => put(cell(NUMBERS, i), (c, W, H) => { back(c, '#000000', W, H); say(c, t, W / 2, H - 4, H - 8, '#ffffff', { align: 0.5, weight: 0.18, wide: 1.1 }); }));
 }
 
 let sheet;
-export function trolleySheet() {
+export const trolleySheet = () => atOnce(adSteps());
+/** The same, for inSteps() (src/baked.js): painted ahead, so that nobody waits for it later. */
+export function* adSteps() {
   if (sheet !== undefined) return sheet;
   if (typeof document === 'undefined' || !document.createElement) return (sheet = null);
   const canvas = document.createElement('canvas'); canvas.width = SHEET.w; canvas.height = SHEET.h;
   const g = canvas.getContext?.('2d'); if (!g?.arcTo) return (sheet = null);
-  paintSheet(g);
+  yield* paintSteps(g); if (sheet !== undefined) return sheet;
   sheet = sparing(canvas); sheet.name = 'trolley-ads'; sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 8;
   return sheet;
 }

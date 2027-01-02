@@ -47,9 +47,9 @@
 // nothing about them), the same as any other moving scenery here.
 
 import * as THREE from 'three';
-import { atOnce } from './baked.js';
+import { atOnce, eachOf } from './baked.js';
 import { SKY_GLSL, skyUniforms } from './look.js';
-import { buildTransitLayout, DIMS, STOPS, FENCES, GUARD, WALK, wireHeight } from './transit-data.js';
+import { layoutSteps, DIMS, STOPS, FENCES, GUARD, WALK, wireHeight } from './transit-data.js';
 import { CUT_COLORS, STORED, alongTrack, drawCut, drawEndRail, drawIsland, drawPad, storedAt } from './trolley-cut.js';
 import { FACING, TRACK, trackMaterial, trackFenceMaterial } from './transit-surface.js';
 import { ROAD_Y, KERB_WIDTH, RAIL_DROP, RAIL_PAVING_Y, RESERVATION, CROSSING_END } from './surface-levels.js';
@@ -59,11 +59,12 @@ import { meltBeforeLens } from './lens-way.js';
 import { RAMP } from './questrom-walks.js';
 import { trainsAt, B_BRANCH_LINE } from './transit-schedule.js';
 import { KIND } from './obstacles.js';
+import { adSteps } from './trolley-ads.js';
 import { PANEL, WRAP_Y, createLooks, createStopPrints, printsInto } from './trolley-look.js';
 import { BOARDS, NOSE, PAINT, ROWS, doorLeaf, drawCoupler, drawNose, drawRoof, drawSkirts, drawVent, hump } from './trolley-body.js';
 import { CAR, SECTIONS, openAt, served } from './tram-car.js';
 import { CODE, createTramInside, drawCabin } from './tram-inside.js';
-import { ChunkedBatch, splitGeometry, cellIndex, cellKey } from './chunks.js';
+import { ChunkedBatch, splitSteps, cellIndex, cellKey } from './chunks.js';
 import { sparing } from './memory.js';
 
 /**
@@ -452,13 +453,14 @@ function stations_box(B, W, a0, a1, d0, d1, y0, y1, c, bottom = false) {
  * Builds the wave-3 station pieces. env: the closures of buildTransit (L, D, P, H, strip, col).
  * Returns { parts (for the transit-static ChunkedBatch), lampBatch, walls, setNight, stats }.
  */
-function stations_build({ L, D, P, H, strip, col, prints }) {
+function* stations_build({ L, D, P, H, strip, col, prints }) {
   const C = Object.fromEntries(Object.entries(STATIONS_COLORS).map(([k, v]) => [k, rgb(v)]));
   const parts = [], lampParts = [], walls = [];
   const stats = { triangles: 0, lampTriangles: 0, walls: 0, bins: 0, panels: 0, pylons: 0, lamps: 0 };
   const q = {};
 
   for (const st of L.stops) {
+    yield;
     const cfg = STATIONS_STOPS[st.id] ?? { nosing: false, sides: {} };
     const E = D.platformEdge, backD = E + st.width;
     const ph = (s) => L.platformY(st, s) + RAIL_DROP; // above the bed, like everything here
@@ -469,6 +471,7 @@ function stations_build({ L, D, P, H, strip, col, prints }) {
     ss.sort((a, b) => a - b);
 
     for (const side of [1, -1]) {
+      yield;
       const B = new Builder(), LB = new Builder();
       const sc = cfg.sides[side] ?? null;
       const lat = (s, d) => side * (H(s) + d);
@@ -1075,7 +1078,8 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-6) continue;
       const tx = (bx - ax) / len, tz = (bz - az) / len;
-      for (let d = 0.3; d < len; d += D.tieSpacing) {
+      for (let d = 0.3, n = 0; d < len; d += D.tieSpacing) {
+        if (!(++n & 3)) yield;
         const x = ax + tx * d, z = az + tz * d;
         if (!nearOther(x, z, ei)) items.push({ geometry: tieGeo, x, y: 0.004 - RAIL_DROP, z, r: T.near.ties, tx, tz });
       }
@@ -1125,6 +1129,7 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
   // messenger's support, a drop tube and a steady arm holding the contact wire at its stagger
   for (const side of [1, -1]) {
     for (const p of polesBySide[side]) {
+      yield;
       const B = new Builder(), s = p.s, h = H(s), st = p.stagger ?? 0, ry = railY(s);
       L.at(s, q);
       const tx = q.tx, tz = q.tz;
@@ -1260,9 +1265,8 @@ function* track_wires_near_items({ L, D, col, P, H, q, railY, inCrossing, sTrack
  */
 class TrackWiresNear extends THREE.BatchedMesh {
   constructor(items, material) {
-    const geos = [...new Set(items.map((it) => it.geometry))];
     let verts = 0;
-    for (const g of geos) verts += g.attributes.position.count;
+    for (const g of new Set(items.map((it) => it.geometry))) verts += g.attributes.position.count;
     super(Math.max(1, items.length), Math.max(3, verts), 0, material);
     this.name = 'transit-near';
     this.sortObjects = false;
@@ -1272,12 +1276,15 @@ class TrackWiresNear extends THREE.BatchedMesh {
     this.castShadow = false;
     this.receiveShadow = true;
     this.userData.shadowSeen = true; // daynight.js: keep these choices
-    const ids = new Map(geos.map((g) => [g, this.addGeometry(g)]));
+  }
+  /** Its parts, for inSteps() (src/baked.js). */
+  * fill(items) {
+    const geos = [...new Set(items.map((it) => it.geometry))], ids = new Map(); yield* eachOf(geos, 16, (g) => ids.set(g, this.addGeometry(g)));
     const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
     this._c = new Float32Array(items.length * 4);
     this._on = new Uint8Array(items.length);
     this._cam = new Float64Array([Infinity, Infinity, Infinity]);
-    items.forEach((it, i) => {
+    yield* eachOf(items, 256, (it, i) => {
       const id = this.addInstance(ids.get(it.geometry));
       if (it.tx !== undefined) m.makeBasis(X.set(it.tx, 0, it.tz), Y, Z.set(-it.tz, 0, it.tx)).setPosition(it.x, it.y, it.z);
       else m.identity();
@@ -1288,6 +1295,7 @@ class TrackWiresNear extends THREE.BatchedMesh {
     let tris = 0;
     for (const g of geos) { tris += g.attributes.position.count / 3; g.dispose(); }
     this.stats = { parts: items.length, geometries: geos.length, triangles: tris };
+    return this;
   }
 
   onBeforeRender(renderer, scene, camera, geometry, material, group) {
@@ -1311,9 +1319,10 @@ class TrackWiresNear extends THREE.BatchedMesh {
 
 const layoutCache = new WeakMap();
 /** The layout for a parsed ground.json, computed once. */
-export function transitLayout(groundData) {
+export const transitLayout = (groundData) => atOnce(layoutOf(groundData));
+function* layoutOf(groundData) {
   let l = layoutCache.get(groundData);
-  if (!l) layoutCache.set(groundData, (l = buildTransitLayout(groundData)));
+  if (!l) layoutCache.set(groundData, (l = yield* layoutSteps(groundData)));
   return l;
 }
 
@@ -1338,7 +1347,7 @@ export function transitClock(params = new URLSearchParams(globalThis.location?.s
 export const buildTransit = (groundData) => atOnce(transitSteps(groundData));
 /** The same, for inSteps(): the game's start does not stand still meanwhile. */
 export function* transitSteps(groundData) {
-  const L = transitLayout(groundData);
+  const L = yield* layoutOf(groundData);
   const D = DIMS, C = TRANSIT_COLORS;
   const col = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, rgb(v)]));
   const is = (kind, ...names) => { for (const n of names) madeOf(col[n], TRACK[kind]); };
@@ -1497,7 +1506,9 @@ export function* transitSteps(groundData) {
 
   // ---- portal: open cut, parapets, tunnel mouth (src/trolley-cut.js) ------------------------------
   const cutS = samplesBetween(0, D.cutLength, true), wallLat = (s) => H(s) + D.cutWall, K = { L, D, P, H, strip, rgb, madeOf };
-  drawCut({ S, Sc, lit: cutLit }, K);
+  yield;
+  yield* drawCut({ S, Sc, lit: cutLit }, K);
+  yield;
   if (L.extras.length) drawPad({ S, Sb, Sc }, K, L.extras[0]);
 
   // ---- jersey barriers: a concrete New Jersey profile between two points on the ground ---------
@@ -1858,8 +1869,10 @@ export function* transitSteps(groundData) {
     }
   }
 
+  yield* adSteps();
   const prints = createStopPrints();
-  const stations = stations_build({ L, D, P, H, strip, col, prints }); // stations wave 3
+  yield;
+  const stations = yield* stations_build({ L, D, P, H, strip, col, prints }); // stations wave 3
 
   yield; // a frame may pass here (src/baked.js inSteps)
   // ---- overhead: poles with one bracket arm each, wires as lines -------------------------------
@@ -1969,14 +1982,15 @@ export function* transitSteps(groundData) {
     const staticParts = [];
     for (const [B, kind, far] of [[S, 'transit-bed', Infinity], [Sb, 'transit-track', Infinity], [St, 'transit-ties', TRANSIT_LOD.tieFar], [Ssh, 'transit-shelter', TRANSIT_LOD.shelterFar], [Sd, 'transit-detail', TRANSIT_LOD.detailFar], [Sp, 'transit-pole', TRANSIT_LOD.poleFar], [Sc, 'transit-cut', TRANSIT_LOD.cutFar]]) {
       if (B.triangles === 0) continue;
-      const g = B.geometry();
-      for (const piece of splitGeometry(g, (x, z) => cellKey(Math.floor(x / PIECE), Math.floor(z / PIECE))).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St || B === Sc });
+      const g = B.geometry(); yield;
+      for (const piece of (yield* splitSteps(g, (x, z) => cellKey(Math.floor(x / PIECE), Math.floor(z / PIECE)))).values()) staticParts.push({ geometry: piece, kind, far, noShadow: B === Sb || B === St || B === Sc });
       g.dispose();
     }
     staticParts.push(...stations.parts); // stations wave 3: near-only furniture, same batch
     yield;
-    const staticMesh = new ChunkedBatch(staticParts, material, 'transit-static', { small: true, weld: true });
+    const staticMesh = yield* ChunkedBatch.makeSteps(staticParts, material, 'transit-static', { small: true, weld: true });
     staticMesh.renderOrder = -8; // after the cut mask, see the header comment
+    yield;
     const glassMesh = new THREE.Mesh(G.geometry(), trackFenceMaterial(FENCE_KINDS.map((k) => FENCES[k])));
     glassMesh.name = 'transit-glass';
     glassMesh.renderOrder = 7; // after the lamps' pools of light (6), or these would wash out the pickets in front of them
@@ -2091,11 +2105,11 @@ export function* transitSteps(groundData) {
   for (const [k, sp] of Object.entries(secSpec)) { sp.facing = facingOf[k]; sp.id = k; }
   // where the section lies in its own car
   for (const sec of TRAIN_SECTIONS) secSpec[sec.geo].car = { type: sec.car ? 't7' : 't8', at: sec.off - (sec.car ? T8_LENGTH + COUPLE : 0), len: sec.car ? T7_LENGTH : T8_LENGTH };
-  const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)]));
+  const secB = Object.fromEntries(Object.entries(secSpec).map(([k, sp]) => [k, buildSection(sp, col)])); yield;
   const secNearB = {}; for (const [k, sp] of Object.entries(secSpec)) { secNearB[k] = trains_buildSectionNear(sp, col, false); yield; }
   const secOpenB = {}; for (const [k, sp] of Object.entries(secSpec)) { secOpenB[k] = trains_buildSectionNear(sp, col, true); yield; }
   const secBareB = {}; for (const [k, sp] of Object.entries(secSpec)) { secBareB[k] = trains_buildSectionNear(sp, col, 'bare'); yield; } // the leaves of the open doors left out: while they move
-  const geoSets = [secB, secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()])));
+  const geoSets = []; for (const set of [secB, secNearB, secOpenB, secBareB]) { geoSets.push(Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.geometry()]))); yield; }
   let maxVerts = 0;
   for (const set of geoSets) for (const g of Object.values(set)) maxVerts += g.attributes.position.count;
   const trains = new THREE.BatchedMesh(SLOTS * TRAIN_SECTIONS.length, maxVerts, 0, trainMat);
@@ -2104,7 +2118,7 @@ export function* transitSteps(groundData) {
   trains.sortObjects = false;
   trains.perObjectFrustumCulled = true;
   // LOD 0 far, 1 near, 2 near with the doors open, 3 with their leaves left out: geometry id per section and LOD
-  const lodGeo = geoSets.map((set) => Object.fromEntries(Object.entries(set).map(([k, g]) => [k, trains.addGeometry(g)])));
+  const lodGeo = []; for (const set of geoSets) { lodGeo.push(Object.fromEntries(Object.entries(set).map(([k, g]) => [k, trains.addGeometry(g)]))); yield; }
   const geoId = lodGeo[0];
   const NSEC = TRAIN_SECTIONS.length;
   const secLodGeo = TRAIN_SECTIONS.map((sec) => [lodGeo[0][sec.geo], lodGeo[1][sec.geo], lodGeo[2][sec.geo], lodGeo[3][sec.geo]]);
@@ -2129,6 +2143,7 @@ export function* transitSteps(groundData) {
   };
   // the panes of the close sections: one more draw call, and only while a train is close
   const paneSets = [secNearB, secOpenB, secBareB].map((set) => Object.fromEntries(Object.entries(set).map(([k, b]) => [k, b.panes.geometry()])));
+  yield;
   const panes = new THREE.BatchedMesh(SLOTS * NSEC, paneSets.reduce((a, set) => a + Object.values(set).reduce((n, g) => n + g.attributes.position.count, 0), 0), 0, trains_glass(trainMat.userData.uniforms));
   panes.name = 'transit-train-glass'; panes.frustumCulled = false; panes.sortObjects = false; panes.visible = false; panes.renderOrder = 7;
   const paneGeo = paneSets.map((set) => { const o = Object.fromEntries(Object.entries(set).map(([k, g]) => [k, panes.addGeometry(g)])); return TRAIN_SECTIONS.map((sec) => o[sec.geo]); });
@@ -2138,7 +2153,8 @@ export function* transitSteps(groundData) {
     for (let id = 0; id < instLod.length; id++) if (instLod[id]) this.setGeometryIdAt(id, secLodGeo[id % NSEC][instLod[id]]);
   };
 
-  const near = new TrackWiresNear(nearItems, material);
+  yield;
+  const near = yield* new TrackWiresNear(nearItems, material).fill(nearItems);
   group.add(maskMesh, signMesh, wires, trains, panes, near, prints.mesh()); // finish() adds the static batch and the glass
 
   // place one section: chainage of its middle, its length, direction of travel, and whether its
