@@ -875,7 +875,7 @@ export function createPlayer({ scene, camera, domElement, collision: world }) {
     camYaw += wrapAngle(lookYaw - camYaw) * k; camPitch += (lookPitch - camPitch) * k; gliding = 0; duck = 0; turning = 0;
     // where they are: in the pose he has; on foot over his feet, at an even height, whichever way the body leans
     if (character) character.eyeAt(eye).applyQuaternion(eyeRoot.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)); else eye.set(0, EYE_HEIGHT * h, 0);
-    if (wheel && !car.stage) { eye.y = Math.min(eye.y, car.top); if (car.air) car.tip(eye, yaw); } // (it is lower than people sit in it: one sees out)
+    if (wheel && !car.stage) { eye.y = Math.min(eye.y, car.top); car.tip(eye, yaw); } // (it is lower than people sit in it: one sees out)
     // falling over (src/falls.js) they go down with the head, softly: how far below and beside where they would be
     { const E = EYES_FALL, on = !!fall?.on && !wheel && !fly, top = EYE_HEIGHT * h, k = snap ? 1 : damp(on ? E.rate : E.up, dt); drop.x += ((on ? eye.x * E.aside : 0) - drop.x) * k; drop.z += ((on ? eye.z * E.aside : 0) - drop.z) * k; drop.y += ((on ? clamp(eye.y - top, E.low - top, 0) : 0) - drop.y) * k; }
     steady = seat ? 0 : snap ? 1 : Math.min(1, steady + dt / 0.5); const w = ease(steady), s = Math.sin(camYaw), c = Math.cos(camYaw);
