@@ -47,8 +47,9 @@ for await (const h of fronts()) {
     ok(Math.abs(Math.hypot(p.nx, p.nz) - 1) < 1e-3, `${at}: no direction`);
     ok(p.r * 2 >= o.w - 0.02 && p.y1 > p.y0, `${at}: the mark is smaller than its opening`);
     // seen from the street, not from its own room; and the distance is the true one, up to an upper floor too
-    ok(Math.abs(toPane(p, p.x + p.nx * 5, p.z + p.nz * 5) - 5) < 1e-3 && toPane(p, p.x - p.nx, p.z - p.nz) === Infinity, `${at}: looks the wrong way`);
-    ok(Math.abs(toPane(p, p.x + p.nx * 4, p.z + p.nz * 4, p.y0 - 3) - 5) < 1e-3, `${at}: does not count the height`);
+    // (the hole of a front door is turned exactly as the facade stands, up to two degrees against its room: 3 mm on 5 m)
+    ok(Math.abs(toPane(p, p.x + p.nx * 5, p.z + p.nz * 5) - 5) < (o.door ? 4e-3 : 1e-3) && toPane(p, p.x - p.nx, p.z - p.nz) === Infinity, `${at}: looks the wrong way`);
+    ok(Math.abs(toPane(p, p.x + p.nx * 4, p.z + p.nz * 4, p.y0 - 3) - 5) < (o.door ? 4e-3 : 1e-3), `${at}: does not count the height`);
     // a mark must not reach into what another opening of the same wall shows
     for (const q of list) if (q !== p && q.nx * p.nx + q.nz * p.nz > 0.999 && Math.abs((q.x - p.x) * p.nx + (q.z - p.z) * p.nz) < 0.05 && q.o.y0 < o.y1 && o.y0 < q.o.y1) {
       const gap = Math.abs((q.x - p.x) * p.nz - (q.z - p.z) * p.nx) - p.r - q.r;

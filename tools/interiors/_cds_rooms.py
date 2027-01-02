@@ -172,7 +172,7 @@ def glazing(H, seats):
         w("w", 5.27, lo, hi, y0, y1)
     w("n", 30.79, 6.9, 13.4, y0, y1)
     w("e", 85.35, 9.95, 17.1, y0, y1), w("n", 22.22, 53.0, 61.1, y0, 4.3)
-    w("n", 22.22, 49.1, 50.1, y0, y1)
+    w("n", 22.22, 49.1, 50.03, y0, y1)
     for f, at in ((315, (5.55, 5.45)), (225, (5.6, 30.4)), (135, (85.0, 17.95)), (45, (85.05, 5.15))):          # the round corners
         w(f, at, -0.36, 0.36, y0, 3.3 if f == 45 else y1)
     w("w", 41.2, 0.5, 4.75, y0, seat_y(4) - 0.05)                          # the end of the steps, where the glass comes forward to the street
