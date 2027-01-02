@@ -1,13 +1,12 @@
-// The real room behind the panes of a front, upstairs too. A house that can be walked into has two insides: the one that the walls'
-// shader works out behind every window (src/building-glass.js), which costs nothing, and the built one (src/interiors.js). Within
-// a few metres of the glass one has to see the built one, or the room beside an open door is another than the one inside.
+// The real room behind the panes of a front, upstairs too. From across the street the glass of a house that can be walked into shows a
+// picture of its rooms, baked (src/front-pictures.js); that is coarse, and nobody is in it. From nearer by one sees the built rooms themselves (src/interiors.js).
 //
 // HOW. Before the outdoors is drawn, the rooms behind the panes near the camera are drawn, as they are seen from it, into a
 // picture of their own (glassInside). The walls' shader and the lit windows take the room behind a pane out of that picture, at the
-// same pixel, instead of working one out. So everything that makes it a window stays as it is: frames and bars, the reveal, blinds,
+// same pixel, instead of the baked one or of working one out. So everything that makes it a window stays as it is: frames and bars, the reveal, blinds,
 // neon, dust, what the glass mirrors, and whatever stands before it. Nothing is cut into the walls and nothing is sorted.
 //   Which panes: last of all every opening of these rooms to the street writes its distance from the eye into the picture's alpha
-//   (`marks`). A pane that lies elsewhere than where the picture says one lies keeps its own room.
+//   (`marks`). A pane that lies elsewhere than where the picture says one lies keeps what it had.
 //   How much: a pane that comes nearer than its reach (reachOf: the larger the row of glass, the farther) melts from the one room
 //   into the other in MELT seconds, and back a little beyond (or before its house is let go): nobody who stands still ever sees both at once. That share is in the alpha too: SHARES steps + distance.
 //   A front of glass goes on where the room has a post or a wall between two openings: a mark reaches half-way to the next one, and
