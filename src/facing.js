@@ -13,6 +13,7 @@
 // Exact on the safe side. Every group keeps up to four directions c whose cone holds all its normals
 // (each normal is a sum of them, none taken negatively), and for each the least p.c over its corners p. An eye E
 // with E.c <= least for every c then lies behind every one of its triangles. Pure: no three.js, no DOM.
+import { atOnce } from './baked.js';
 
 export const SECTORS = 12, GROUPS = SECTORS + 2;
 const WIDTH = (2 * Math.PI) / SECTORS;
@@ -116,18 +117,28 @@ export class Facing {
  * @returns {{ group: Uint8Array, counts: Uint32Array, planes: number[][] }} group: of each triangle;
  *   counts: triangles of each group; planes: per group [cx, cy, cz, least, ...]
  */
-export function groupsOf(pos, index) {
+export const groupsOf = (pos, index) => atOnce(groupSteps(pos, index));
+/** The same, for inSteps() (src/baked.js): a pause after every so many triangles. */
+export function* groupSteps(pos, index) {
   const n = (index ? index.length : pos.length / 3) / 3, group = new Uint8Array(n), F = new Facing();
-  const corner = (t, k) => 3 * (index ? index[t * 3 + k] : t * 3 + k);
-  for (let t = 0; t < n; t++) group[t] = F.add(pos, corner(t, 0), corner(t, 1), corner(t, 2));
+  for (let from = 0; from < n; from += AT_ONCE) { addAll(F, pos, index, group, from, Math.min(n, from + AT_ONCE)); yield; }
   F.close();
-  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) F.bound(pos, corner(t, k), group[t]);
+  for (let from = 0; from < n; from += AT_ONCE) { boundAll(F, pos, index, group, from, Math.min(n, from + AT_ONCE)); yield; }
   const planes = Array.from({ length: GROUPS }, (_, g) => {
     const out = [];
     for (let i = g * 16, e = i + F.many[g] * 4; i < e; i += 4) out.push(F.planes[i], F.planes[i + 1], F.planes[i + 2], F.least(i));
     return out;
   });
   return { group, counts: F.counts, planes };
+}
+
+const AT_ONCE = 8192; // triangles: a millisecond
+// (functions of their own: a loop inside a generator runs slower)
+function addAll(F, pos, index, group, from, to) {
+  for (let t = from; t < to; t++) { const i = t * 3; group[t] = index ? F.add(pos, index[i] * 3, index[i + 1] * 3, index[i + 2] * 3) : F.add(pos, i * 3, i * 3 + 3, i * 3 + 6); }
+}
+function boundAll(F, pos, index, group, from, to) {
+  for (let t = from; t < to; t++) for (let i = t * 3, e = i + 3; i < e; i++) F.bound(pos, (index ? index[i] : i) * 3, group[t]);
 }
 
 const next = new Uint32Array(GROUPS);
@@ -151,10 +162,14 @@ export function orderTriangles(list, at, size, group, g0, n, undo = false) {
  * planes begin in `planes` (four numbers each), one more entry at the end.
  */
 export function packFacing(list) {
-  const counts = new Uint32Array(list.length * GROUPS), first = new Uint32Array(list.length * GROUPS + 1), planes = [];
-  list.forEach((f, i) => { counts.set(f.counts, i * GROUPS); f.planes.forEach((P, g) => { first[i * GROUPS + g] = planes.length / 4; for (const v of P) planes.push(v); }); });
-  first[list.length * GROUPS] = planes.length / 4;
-  return { counts, first, planes: Float32Array.from(planes) };
+  const counts = new Uint32Array(list.length * GROUPS), first = new Uint32Array(list.length * GROUPS + 1);
+  let n = 0;
+  for (const f of list) for (const P of f.planes) n += P.length;
+  const planes = new Float32Array(n);
+  n = 0;
+  list.forEach((f, i) => { counts.set(f.counts, i * GROUPS); f.planes.forEach((P, g) => { first[i * GROUPS + g] = n / 4; planes.set(P, n); n += P.length; }); });
+  first[list.length * GROUPS] = n / 4;
+  return { counts, first, planes };
 }
 
 /**

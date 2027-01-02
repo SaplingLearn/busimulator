@@ -123,6 +123,7 @@ export function* createRiver({ data, river, decks, K }) {
   for (const l of level) fan([...l.quad], 0);
   const mg = new THREE.BufferGeometry();
   mg.setAttribute('position', new THREE.Float32BufferAttribute(mask, 3)); mg.setAttribute('aOpen', new THREE.Float32BufferAttribute(open, 1));
+  yield; // a frame may pass here (src/baked.js inSteps)
   const maskMesh = new THREE.Mesh(mg, new THREE.ShaderMaterial({
     vertexShader: 'attribute float aOpen; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); if (aOpen > 0.5) gl_Position.z = gl_Position.w * 0.9999; }',
     fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }',
@@ -135,6 +136,7 @@ export function* createRiver({ data, river, decks, K }) {
   // ---- the water's sheet: distance from the bank in a vertex attribute ------------------------------
   const edges = [];
   for (const p of polys) for (let i = 0, n = p.ring.length; i < n; i += 2) {
+    if (i % 32 === 0) yield;
     const ax = p.ring[i], az = p.ring[i + 1], bx = p.ring[(i + 2) % n], bz = p.ring[(i + 3) % n], L = hyp(bx - ax, bz - az);
     if (L < 0.01 || boundary(ax, az, bx, bz)) continue;
     let nx = -(bz - az) / L, nz = (bx - ax) / L; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
@@ -165,6 +167,7 @@ export function* createRiver({ data, river, decks, K }) {
   const spots = []; for (const k of seen) { const [i, j] = k.split(',').map(Number); spots.push((i + 0.5) * CELL, (j + 0.5) * CELL); } // the middles of the squares
   return { at: new Float32Array(wp), bank: new Float32Array(wd), spots };
   });
+  yield;
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.BufferAttribute(sheet.at, 3)); wg.setAttribute('aBank', new THREE.BufferAttribute(sheet.bank, 1));
   const water = new THREE.Mesh(wg, waterMaterial());
@@ -233,6 +236,7 @@ export function* createRiver({ data, river, decks, K }) {
   }
   const hash = (a) => { const s = Math.sin(a * 127.1) * 43758.5453; return s - Math.floor(s); };
   const walls = [];
+  yield;
   const inner = (e, d, end) => { // the bank's foot at a corner: mitred with the next edge
     const o = edges.find((q) => q.p === e.p && (end ? hyp(q.ax - e.bx, q.az - e.bz) < 0.01 : hyp(q.bx - e.ax, q.bz - e.az) < 0.01));
     let mx = e.nx, mz = e.nz;
@@ -249,6 +253,7 @@ export function* createRiver({ data, river, decks, K }) {
     return out;
   };
   for (const e of edges) {
+    yield;
     const whole = [[0, 1]], free = inOpen(e);
     const lvl = levelOf(e.p.big), low = rim(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2) < 0, steps = Math.max(1, Math.round(e.L / (low ? 12 : 14))), k0 = kindAt(e, (e.ax + e.bx) / 2, (e.az + e.bz) / 2);
     const along = (t) => [e.ax + (e.bx - e.ax) * t, e.az + (e.bz - e.az) * t], tops = Array.from({ length: steps + 1 }, (_, s) => rim(e, ...along(s / steps))), profs = tops.map((y) => PROF[k0](y - lvl)), prof = profs[0];
@@ -296,7 +301,7 @@ export function* createRiver({ data, river, decks, K }) {
     for (let i = 0; i + 3 < p.pts.length; i += 2) { const ax = p.pts[i], az = p.pts[i + 1], ex = p.pts[i + 2] - ax, ez = p.pts[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); if (hyp(ax + ex * t - x, az + ez * t - z) < p.w / 2 + pad) return true; }
     return false;
   }
-  const walk = boards();
+  const walk = boards(); yield;
   if (walk) {
     const pts = []; for (let i = 0; i < walk.pts.length; i += 2) pts.push([walk.pts[i], walk.pts[i + 1]]);
     const walkY = (x, z) => { // the level of the boards: the ground's at their middle line

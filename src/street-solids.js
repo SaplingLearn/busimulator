@@ -15,6 +15,7 @@
 // those of the drawn piece at knee to chest height, not of its foot.
 
 import { baked, breathe } from './baked.js';
+import { addWallsSlowly } from './collision.js';
 import { GARDEN, hang } from './furniture/bollards.js';
 import { FINGER } from './furniture/fingerposts.js';
 import { landY } from './land.js';
@@ -37,8 +38,10 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
 
   // (heights count from the ground there: src/land.js)
   // ---- trees: the trunk at knee height as src/trees/ draws it; shrubs stop nobody ---------------------------
-  for (const t of ctx.ground?.treePlan?.trees ?? []) { const r = trunkRadius(t); if (r) walls.push(post(t.x, t.z, r, 3, 'tree')); }
+  let k = 0;
+  for (const t of ctx.ground?.treePlan?.trees ?? []) { if (!(++k & 255)) await breathe(); const r = trunkRadius(t); if (r) walls.push(post(t.x, t.z, r, 3, 'tree')); }
   for (const s of treesLandscape?.solid ?? []) walls.push(s);
+  await breathe();
 
   // ---- lamps; signal poles; walk-signal and cyclist-signal posts ---------
   const L = cityLights?.lamps ?? [], foot = cityLights?.lampY0; // (foot: a lamp on a bridge stands on its deck)
@@ -84,12 +87,14 @@ export async function addStreetSolids(ctx, { cityLights, traffic, people, treesL
   if (ctx.ground?.data) for (const w of await baked('water-edges', () => waterEdges(ctx.ground.data))) walls.push(w);
 
   await breathe();
-  let n = col.addWalls(walls, 'street-solid', { extra: true });
+  let n = await addWallsSlowly(col, walls, 'street-solid', { extra: true });
+  await breathe();
   people?.setPosts?.(Float32Array.from(walls.filter((w) => w.az === w.bz && w.bx - w.ax < 3 * POST).flatMap((w) => [(w.ax + w.bx) / 2, w.az, w.pad ?? 0, (w.base ?? 0) + landY((w.ax + w.bx) / 2, w.az)])));
 
+  await breathe();
   // ---- planters and the repair station of src/people.js -------------------------------------------------
   // (what is worked out from drawn triangles is found at build time: src/baked.js)
-  const drawn = async (name, list, what, minTop, least) => { n += col.addWalls(await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop, least) : []; }), 'street-solid', { extra: true }); await breathe(); };
+  const drawn = async (name, list, what, minTop, least) => { n += await addWallsSlowly(col, await baked(`solid-${name}`, async () => { const l = await list(); return l?.length ? col.drawnWalls(l, what, minTop, least) : []; }), 'street-solid', { extra: true }); await breathe(); };
   await drawn('furniture', () => {
   const list = [];
   people?.object?.traverse((o) => { if (o.name === 'people-furniture') list.push({ pos: o.geometry.attributes.position.array, idx: null }); });

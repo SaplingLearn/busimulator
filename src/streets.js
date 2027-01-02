@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { CLOSE, CloseTier, closeSteps, isClose } from './buildings-close.js';
 import { readClose } from './world-pack.js';
 import { baked, inSteps } from './baked.js';
+import { addWallsSlowly } from './collision.js';
 import { STREET_KINDS, STREET_MATERIALS } from './street-materials.js';
 import { createStreetLines } from './street-lines.js';
 import { lookUniforms } from './look.js';
@@ -128,7 +129,7 @@ export async function createStreets(ctx) {
   const band = { far, always: true, pad: (numbers.hysteresis ?? CLOSE.hysteresis) + 12 }; // the tier keeps its own distance state
   const bands = ctx.culling?.tunables?.bands;
   if (bands) bands[KIND] = bands[KIND] ? { ...band, ...bands[KIND] } : band;
-  const walls = ctx.collision?.addWalls ? ctx.collision.addWalls(solidWalls(head.solids), 'street') : 0;
+  const walls = ctx.collision?.addWalls ? await addWallsSlowly(ctx.collision, solidWalls(head.solids), 'street') : 0;
   let standIn = null; // never drawn: whoever has shaders made finds the tier's here, long before there is a tier
   if (ctx.renderer?.render && !ctx.closeNow) {
     standIn = new THREE.BatchedMesh(1, 1, 1, material);

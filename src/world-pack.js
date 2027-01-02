@@ -59,7 +59,7 @@ export function frozenBatch({ arrays: A }, { key, name, attributes, indexed, cou
     attributes: Object.fromEntries(Object.entries(attributes).map(([k, a]) => [k, { ...a, array: A[`${key}.${k}`] }])),
   };
 }
-export const thawBatch = (pack, head, material) => ChunkedBatch.thaw(frozenBatch(pack, head), material);
+export const thawBatch = (pack, head, material) => ChunkedBatch.thawing(frozenBatch(pack, head), material);
 
 /** Pairs [key, angle] for building-surface.js. */
 export function packedAngles({ arrays: A }) {

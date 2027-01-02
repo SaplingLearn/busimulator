@@ -95,7 +95,7 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
     for (const head of meta.buildings) {
       const { slot, plainKind } = head.material;
       await breathe();
-      const mesh = thawBatch(near, head, makeMaterial(head.material, slot === 'atlas' ? atlas : null));
+      const mesh = await thawBatch(near, head, makeMaterial(head.material, slot === 'atlas' ? atlas : null));
       if (plainKind) materials[slot] ??= mesh.material;
       group.add(mesh);
     }
@@ -116,7 +116,7 @@ export async function loadBuildings(url = MODEL_URL, { closeLate = false } = {})
       addWallAngles(packedAngles(pack));
       for (const head of pack.meta.buildings) {
         await pause();
-        const mesh = thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
+        const mesh = await thawBatch(pack, head, out.materials[head.material.slot] ?? makeMaterial(head.material, atlas));
         asDetail(mesh);
         out.group.add(mesh);
         out.detail.push(mesh);

@@ -7,7 +7,7 @@
 // object: the clubs' on the plaza and at the fair) lies there once.
 //
 //   layPictures(events) -> { w, h, plain: [u, v], uv(eventId, key) -> [u0, v0, u1, v1] }   pure
-//   paintSheet(lay)     -> the texture, or null where nothing can be painted (tests, tools)
+//   sheetSteps(lay)     for inSteps() (src/baked.js) -> the texture, or null where nothing can be painted (tests, tools)
 //   letter(g, text, x, y, h, color, opts)   capitals as if by hand: each a little askew. opts as write(), and shaky (0..1)
 import * as THREE from 'three';
 import { sparing } from '../memory.js';
@@ -37,13 +37,14 @@ export function layPictures(events) {
   };
 }
 
-export function paintSheet(lay) {
+export function* sheetSteps(lay) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const canvas = document.createElement('canvas'), g = canvas.getContext?.('2d');
   if (!g?.arcTo) return null;
   canvas.width = lay.w; canvas.height = lay.h;
   g.fillStyle = '#fff'; g.fillRect(0, 0, lay.w, lay.h);
   for (const { x, y, p } of new Set(lay.at.values())) {
+    yield;
     g.save();
     g.beginPath(); g.rect(x - PAD, y - PAD, p.w + 2 * PAD, p.h + 2 * PAD); g.clip(); // (what is painted past the edge keeps the neighbour's colour out)
     g.translate(x, y); p.paint(g, p.w, p.h);

@@ -23,11 +23,11 @@
 // shadows) + 1 for headlight pools and the dark under each vehicle + 3 signal hardware.
 import { lean } from './lean.js';
 import * as THREE from 'three';
-import { baked, breathe } from './baked.js';
+import { baked, breathe, inSteps } from './baked.js';
 import { createTrafficSim, trainBoxes, TRAFFIC, TYPES, PAINT, PAINT_WORK, BUS_COLORS, SHUTTLE_COLORS, PALETTE, BUS, ARTIC, ARTIC_FRONT, REASON, prepareLanes } from './traffic-sim.js';
 import { bigsIn } from './lot-bigs.js';
 import { edge } from './world-edge.js';
-import { createVehicles, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
+import { vehicleSteps, vehicleShapes, createPoolMesh, BODIES, BODY, LIGHT, VAR, wheelTurn, pickBody, vehicleBits, chance, plateOf, paintOf } from './vehicles.js';
 import { modelOf } from './car-models.js';
 import { createSignalHardware, HARDWARE } from './signal-hardware.js';
 import { carsJumped, createOwnCars, createTrainBoxes, createVehicleBodies, GONE, moveParked, trafficTunables } from './life-core.js';
@@ -88,13 +88,15 @@ export async function createTraffic(ctx) {
   const group = new THREE.Group();
   group.name = 'traffic';
   const shapes = await baked('vehicles', vehicleShapes);
-  const fleet = createVehicles(shapes), V = fleet.v;
+  const fleet = await inSteps(vehicleSteps(shapes)), V = fleet.v;
   group.add(fleet.group);
   await breathe();
   const pools = createPoolMesh(640);
   group.add(pools.mesh);
   await breathe();
+  await breathe();
   const hardware = createSignalHardware(ctx);
+  await breathe();
   enableShadows(hardware.group, { cast: true, receive: true });
   group.add(hardware.group);
   ctx.scene.add(group);

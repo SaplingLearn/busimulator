@@ -9,9 +9,9 @@
 //   { kind: 'bar', a: [x, y, z], b: [x, y, z], w, color }           a straight square bar (goals, masts, benches of src/sports-fields.js)
 //   { kind: 'face', p: [[x, y, z] x 4], color }                     a flat face, seen from both sides
 //   { kind: 'fence', a: [x, z], b: [x, z], y, h, bay, color, body }  body: share of the bay that looks filled (0 to 1)
-import { breathe } from './baked.js';
+import { breathe, inSteps } from './baked.js';
 import * as THREE from 'three';
-import { ChunkedBatch, splitGeometry } from './chunks.js';
+import { ChunkedBatch, splitSteps } from './chunks.js';
 import { snowy } from './snow.js';
 
 export const LINES = { square: 100, pole: 420, wire: 170, fence: 150, bar: 260, face: 320 }; // m: squares; seen to
@@ -30,7 +30,7 @@ export async function createStreetLines(ctx, list) {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
     const C = LINES.square;
-    for (const piece of splitGeometry(g, (x, z) => Math.floor(x / C) * 65536 + Math.floor(z / C)).values()) parts.push({ geometry: piece, kind: NAMES[k], far: LINES[k] });
+    for (const piece of (await inSteps(splitSteps(g, (x, z) => Math.floor(x / C) * 65536 + Math.floor(z / C)))).values()) parts.push({ geometry: piece, kind: NAMES[k], far: LINES[k] });
     g.dispose();
   }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
