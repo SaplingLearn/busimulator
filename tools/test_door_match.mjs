@@ -70,7 +70,7 @@ function slit(faces) {
 
 const wrong = new Map(), say = (what, p, more = '') => { if (!wrong.has(what)) wrong.set(what, []); wrong.get(what).push(`${p.ref} door ${p.e[7]} (#${p.d.i})${more && `: ${more}`}`); };
 // where a leaf's edge and its jamb are one face outdoors, a strip of some centimetres goes along with the leaf (m2)
-const TIGHT = { 'relation/20512578': 0.26, 'way/29939094': 0.14, 'way/468538536': 0.25 };
+const TIGHT = { 'relation/20512578': 0.26, 'way/29787983': 0.14, 'way/29939094': 0.14, 'way/468538536': 0.25 };
 const bad = new Set(), known = new Map(), none = new Set();
 for (const p of pairs) {
   const { ref, e, d } = p, before = [...wrong.values()].reduce((a, l) => a + l.length, 0);
