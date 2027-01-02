@@ -124,7 +124,7 @@ export function readPictures(file, most, write) {
 let image = null, strip = 0, sheet = null;    // the sheet on its way to the card
 /** Fetch the sheet; decoded off the main thread. A device with little memory takes the one half as wide. */
 export async function loadPictures() {
-  const res = await fetch(`${BASE}${memory.room === 'full' ? SHEET_URL : HALF_URL}`);
+  const res = await fetch(`${BASE}${memory.room === 'full' ? SHEET_URL : HALF_URL}`, { priority: 'low' }); // (what the game cannot start without comes first)
   if (!res.ok) return;
   image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
@@ -170,21 +170,18 @@ vec4 frontRow(int n, int k) { int i = n * ${TEXELS} + k; return texelFetch(glass
 float frontAlpha(vec2 q, vec4 part, float lod) { return (textureLod(frontSheet, part.xy + q * part.zw, lod).a - ${LEAST}) * ${(1 / (1 - LEAST)).toFixed(6)}; }
 float frontFar(vec2 q, vec4 part, float lod) { return frontAlpha(vec2(q.x, clamp(q.y, 0.01, 0.99) * 0.5), part, lod); }
 vec4 frontPicture(int n, vec3 at, vec3 V, vec2 along, vec2 over, float px, float eye) {
-  vec4 O = frontRow(n, 0), W = frontRow(n, 1), C;
-  float s = dot(at.xz + along * over.x - O.xy, W.xy);
-  if (dot(V.xz, vec2(W.y, -W.x)) < 0.02 || abs(dot(along, W.xy)) < 0.95) { // another wall's: round the corner
-    vec4 to = frontRow(n, 5);
-    n = int(s < 0.0 ? to.x : to.y) - 1;
-    if (n < 0) return vec4(0.0);
-    O = frontRow(n, 0);
-  }
-  float high = at.y + over.y - O.z; // or of the floor over this one: a raised ground floor and its basement
-  if (high < 0.0 || high > frontRow(n, 2).w) { vec4 to = frontRow(n, 5); int m = int(high < 0.0 ? to.w : to.z) - 1; if (m >= 0) n = m; else if (high < -1.0 || high > frontRow(n, 2).w + 1.0) return vec4(0.0); }
-  O = frontRow(n, 0); W = frontRow(n, 1); C = frontRow(n, 4);
-  s = dot(at.xz + along * over.x - O.xy, W.xy);
+  vec4 O = frontRow(n, 0), W = frontRow(n, 1), to = frontRow(n, 5);
+  float s = dot(at.xz + along * over.x - O.xy, W.xy), high = at.y + over.y - O.z, top = frontRow(n, 2).w, m = float(n + 1);
+  if (dot(V.xz, vec2(W.y, -W.x)) < 0.02 || abs(dot(along, W.xy)) < 0.95) m = s < 0.0 ? to.x : to.y; // another wall's: round the corner
+  else if (high < 0.0 || high > top) { float o = high < 0.0 ? to.w : to.z; m = o > 0.0 ? o : high < -1.0 || high > top + 1.0 ? 0.0 : m; } // or of the floor over this one: a raised ground floor and its basement
+  if (m < 0.5) return vec4(0.0);
+  n = int(m) - 1;
+  O = frontRow(n, 0);
+  s = dot(at.xz + along * over.x - O.xy, frontRow(n, 1).xy);
   // the pane is the next picture's: a cell of the grid is as wide as two panes
-  int step_ = s < C.x ? -1 : s > C.y ? 1 : 0;
-  if (step_ != 0) { n += step_; O = frontRow(n, 0); W = frontRow(n, 1); C = frontRow(n, 4); }
+  vec4 C = frontRow(n, 4);
+  n += s < C.x ? -1 : s > C.y ? 1 : 0;
+  O = frontRow(n, 0); W = frontRow(n, 1);
   vec4 R = frontRow(n, 2), part = frontRow(n, 3);
   vec2 in_ = vec2(W.y, -W.x);
   if (dot(V.xz, in_) < 0.02 || abs(dot(along, W.xy)) < 0.95) return vec4(0.0);
@@ -194,20 +191,22 @@ vec4 frontPicture(int n, vec3 at, vec3 V, vec2 along, vec2 over, float px, float
   vec2 a = (p.xy - R.xy) / R.zw, e = (vec2(0.0, W.w) + d.xy * W.z - R.xy) / R.zw; // there, and where it would end: as parts of the picture
   float fine = log2(max(px / C.z, 1e-3)), lod = clamp(fine, 0.0, 5.0);
   int many = int(clamp(length((a - e) * R.zw) * 7.0, 4.0, 15.0));
-  float by = 0.9 / float(many), w = 1.0, last = 1.0, was = frontFar(a, part, lod) - 1.0, rise = by;
-  bool behind = false, met = false;
-  for (int i = 0; i < many && !met; i++) { // along it until something is nearer than the ray
-    w -= by;
-    float one = frontFar(mix(e, a, w), part, lod) - w;
-    if (one <= 0.0) { behind = false; rise = max(one - was, by); was = one; last = w; }
-    else if (!behind) { // where between the two? If there is a gap even there, the ray goes behind the edge of a thing, which the picture shows and the ray
-      float lo = last, hi = w, g = was; // does not meet: on behind it, until it is out again
-      for (int k = 0; k < 4; k++) { float m = (lo + hi) * 0.5, f = frontFar(mix(e, a, m), part, lod) - m; if (f > 0.0) { hi = m; one = f; } else { lo = m; g = f; } }
-      last = lo; met = one < rise * 0.35; behind = !met;
-      if (met) w = mix(lo, hi, g / min(g - one, -1e-4));
+  float by = 0.9 / float(many), w = 1.0, lo = 1.0, hi = 1.0, g = -0.01, one = 0.0, rise = by;
+  bool behind = false;
+  for (int i = 0, half_ = 0; i < 24; i++) { // along it until something is nearer than the ray
+    float m = half_ > 0 ? (lo + hi) * 0.5 : w - by;
+    if (m < 0.095) break;
+    float f = frontFar(mix(e, a, m), part, lod) - m;
+    if (half_ > 0) { // where between two steps? If there is a gap even there, the ray goes behind the edge of a thing, which the picture shows and the ray
+      if (f > 0.0) { hi = m; one = f; } else { lo = m; g = f; } // does not meet: on behind it, until it is out again
+      if (--half_ == 0) { behind = one > rise * 0.35; if (!behind) { lo = mix(lo, hi, g / min(g - one, -1e-4)); break; } }
+    } else {
+      w = m;
+      if (f <= 0.0) { behind = false; rise = max(f - g, by); g = f; lo = w; }
+      else if (!behind) { hi = w; one = f; half_ = 4; }
     }
   }
-  if (behind) w = last; // never out again: what was to be seen just beside the thing
+  w = lo; // (never out again: what was to be seen just beside the thing)
   vec2 off = mix(e, a, w), q = clamp(off, 0.004, 0.996); // past the picture's side: what is at its edge, out of focus
   float grow = clamp(fine + log2(w * (1.0 + W.z * (1.0 / max(w, 0.05) - 1.0) / max(eye, 0.3))) + min(length(off - q) * R.z * 2.0, 3.0), 0.0, 5.0);
   vec3 c = textureLod(frontSheet, part.xy + q * part.zw, grow).rgb;
