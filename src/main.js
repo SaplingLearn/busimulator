@@ -440,7 +440,7 @@ const SETTLE = { turns: 6, still: 3, most: 20 }; // (the player waits already: n
  * picture is only there to send them: it has nothing in it but them, also those the lens does not see (or they would all come
  * at once when it turns), is small (`sending`) and gets no film, haze or bloom. Whole ones come after the last.
  */
-const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: 60, mesh: 2e5, idle: 30 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (it was 220, for fewer of them; the page stood still for each); what a mesh counts for besides its own; a layer that no camera sees; idle: pictures that wait for the graphics at most
+const SEND = { first: 12e6, least: 6e6, most: 80e6, quick: 30, slow: 80, asked: patient ? 220 : 60, mesh: 2e5, idle: 30 }, NOWHERE = 1 << 30; // bytes at a time (more after a picture that took less than `quick` ms, less after one over `slow`); asked: ms for a picture once Play is pressed (Firefox waits for the graphics after each, so there few and large ones); what a mesh counts for besides its own; a layer that no camera sees; idle: pictures that wait for the graphics at most
 let sending = false;
 function holdBack() {
   const queue = [], all = [];
