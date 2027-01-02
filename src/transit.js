@@ -2669,7 +2669,7 @@ function trains_buildSectionNear({ id, len, cab, pantograph, doors, role = null,
     const ya = 0.47, yb = 2.5, w = db - da;
     for (const sgn of [-1, 1]) {
       const isOpen = open && sgn === openSide, z = sgn * (hw + 0.012), zw = sgn * (hw + 0.018);
-      for (const [xa, xb, y0] of [[da - 0.06, da, ya], [db, db + 0.06, ya], [da, db, yb]]) B.quad([xa, y0, sgn * (hw + 0.018)], [xb, y0, sgn * (hw + 0.018)], [xb, yb + 0.05, sgn * (hw + 0.018)], [xa, yb + 0.05, sgn * (hw + 0.018)], R.frame);
+      for (const [xa, xb, y0] of [[da - 0.085, da, ya], [db, db + 0.085, ya], [da, db, yb]]) B.quad([xa, y0, sgn * (hw + 0.018)], [xb, y0, sgn * (hw + 0.018)], [xb, yb + 0.05, sgn * (hw + 0.018)], [xa, yb + 0.05, sgn * (hw + 0.018)], R.frame);
       const leaf = (xa, xb, zl, odd = false) => {
         B.code = B.panes.code = 1;
         doorLeaf(car.type, xa, xb, odd, (a, b, y0, y1, c) => B.quad([a, y0, zl], [b, y0, zl], [b, y1, zl], [a, y1, zl], c), (a, b, y0, y1) => pane(sgn, [a, y0, zl], [b, y0, zl], [b, y1, zl], [a, y1, zl]));
