@@ -79,14 +79,14 @@ const told = [], listed = pictures.houses.flatMap(([ref, , list]) => list.map((r
 ok(readPictures(pictures, 4500, (i, v) => { (told[i / TEXELS | 0] ??= [])[i % TEXELS] = v; }) === listed.length && told.length === listed.length && told.flat(2).every(Number.isFinite), 'the pictures do not arrive, or there is no room for all of them (MOST_PICTURES in src/building-glass.js)');
 ok(fs.statSync(new URL(SHEET_URL, PUBLIC)).size < 6.5e6 && fs.statSync(new URL(HALF_URL, PUBLIC)).size < 2.5e6, 'the sheets of pictures have grown');
 for (const p of listed) ok(p.at[0] >= 1 && p.at[1] >= 1 && p.at[0] + p.size[0] < pictures.side && p.at[1] + p.size[1] < pictures.side && p.w > 0 && p.h > 0 && p.look <= file.looks.length, `${p.ref}: a picture lies beside the sheet`);
-const { image } = frontUniforms.glassFronts.value, corner = frontUniforms.glassFrontsAt.value; let wrong = 0;
+const { image } = frontUniforms.glassFronts.value, corner = frontUniforms.glassFrontsAt.value, ground = new Set(all.flatMap((h) => h.panes.filter((p) => p.y - h.b.down <= LOW))), wrong = [0, 0], of = [0, 0]; // [upstairs, ground floor]
 // all storeys over the last of STOREYS share one layer: there the kind of any of them that lie over one another is right
 const top = STOREYS.length, over = new Map(), cellOf = (p) => `${Math.floor((p.x - p.nx * STEP) / CELL)},${Math.floor((p.z - p.nz * STEP) / CELL)}`;
 for (const [p, kit] of asked) if (layerOf(p.y) === top) over.set(cellOf(p), [...(over.get(cellOf(p)) ?? []), kit]);
 for (const [p, kit] of asked) {
   const x = Math.floor((p.x - p.nx * STEP) / CELL) - corner.x, z = Math.floor((p.z - p.nz * STEP) / CELL) - corner.y, k = image.data[(z * image.width + x) * 4 + layerOf(p.y)];
   ok(k > 0, 'a pane finds no look'); const look = k > 255 ? listed[k - 256].look : k, got = KIT_NAMES[rows[look - 1]?.[0][0]]; // (a picture has one too, while it is not there yet)
-  if (got !== kit && !(layerOf(p.y) === top && over.get(cellOf(p)).includes(got))) wrong++;
+  const low = +ground.has(p); of[low]++; if (got !== kit && !(layerOf(p.y) === top && over.get(cellOf(p)).includes(got))) wrong[low]++;
 }
 { // as the shader goes about it: the cell before the pane's middle, and the picture beside it if the pane is that one's. Panes are at most as wide as a wall's bay
   let none = 0, other = 0, n = 0; const bad = [];
@@ -125,10 +125,12 @@ for (const [p, kit] of asked) {
   for (let i = 0; i < 80; i++) feedPictures(card, 0.016); ok(D.w === 1, 'the pictures never come up fully');
 }
 const houses = all.length;
-ok(asked.length > 100 && wrong < asked.length * 0.05, `${wrong} of ${asked.length} wide panes find another kind of room`);
+// upstairs the made-up room is what one sees; on the ground floor only until the sheet of pictures is there (which room those show is held above)
+ok(asked.length > 100 && wrong[0] < of[0] * 0.04, `upstairs ${wrong[0]} of ${of[0]} wide panes find another kind of room`);
+ok(wrong[1] < of[1] * 0.11, `on the ground floor ${wrong[1]} of ${of[1]} wide panes find another kind of room before their picture is there`);
 ok(bare.length < 40, `rooms without a wall or a floor: ${bare.length}: ${bare.slice(0, 20).join(', ')}`);
 // (it was 3 while glass counted by its middle only; since 29 December 2026 what stands beside a door counts too: 31,266 to 10,473 m2)
 ok(real > blank * 2.9, `only ${Math.round(real)} m2 of glass have their room behind them, ${Math.round(blank)} a wall (node tools/bake_fronts.mjs --blanks)`);
 for (const [name, kit] of [['bicycle shop', 'bikes'], ['bakery and cafe 0', 'bakery'], ['lobby 0', 'lounge'], ['bedroom 0b', null], ['laundry -1', null], ['dining hall 0', 'dining'], ['staff kitchen -1', null], ['vestibule', 'entry'], ['stair hall 0', 'entry'], ['living room 0', 'parlour'], ['noodle bar', 'takeaway'], ['corner store 0', 'grocer'], ['cellar store -1', null]]) ok(kitFor({ name, use: '' }) === kit, `${name}: ${kitFor({ name, use: '' })}`);
 ok(panes > 300, `only ${panes} panes in ${houses} houses`);
-console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${Math.round(real)} m2 of glass with the real room behind them, ${Math.round(blank)} m2 with a wall (without the residences); ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);
+console.log(`front glass: ${checks} checks, ${panes} panes of ${houses} houses; ${Math.round(real)} m2 of glass with the real room behind them, ${Math.round(blank)} m2 with a wall (without the residences); ${file.looks.length} looks, ${image.width} x ${image.height} cells, ${(JSON.stringify(file).length / 1024).toFixed(1)} kB, ${wrong[0] + wrong[1]} of ${asked.length} wide panes with a neighbour's kind, ${bare.length} rooms without colours`);
