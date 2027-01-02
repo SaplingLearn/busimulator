@@ -16,6 +16,7 @@ import * as THREE from 'three';
 
 const STILL = 75;      // s without one that is finished: go on without the rest (an Intel chip took 35 s for its first eight; who gives up too early stands still in every picture after)
 const MOST = 240;      // s in all
+const TOGETHER = 8;    // shaders between two fences, where the browser can say which are ready: one at a time took a second longer in all
 const PAUSE = 4;       // ms between two looks at a driver that takes longer
 
 const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel(), turns = [];
@@ -70,28 +71,31 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
     await null; // (`run` is set by now)
     const targets = new Map(), ways = new Set(), asked = new WeakSet(), usual = formatOf(like); // ways: drawn in just this way already
     const handed = () => `${renderer.info.render?.frame} ${renderer.info.programs.length}`; // changes with every picture and every new shader
-    let fence = null, todo = null, drew = false, fresh = false, tries = 0, clean = '', mark = '', looks = 0, given = false, vao = null, numbers = null;
-    while (fence || todo || left()) {
-      if (!fence) { // one at a time: whatever is asked of the driver meanwhile would wait for the shader it is at
-        todo ??= next();
-        if (todo && (patient?.take() ?? true)) { // (src/patient-programs.js: nothing else is handed over until these are drawn)
-          const [p, use] = todo;
-          if (!p.program) { todo = null; continue; }
+    const lot = []; let fence = null, drew = false, fresh = 0, tries = 0, clean = '', mark = '', looks = 0, given = false, vao = null, numbers = null;
+    while (fence || lot.length || left()) {
+      if (!fence) { // a few at a time: whatever is asked of the driver meanwhile would wait for the shaders it is at
+        if (!lot.length) while (lot.length < (uses ? TOGETHER : 1)) { const one = next(); if (one) lot.push(one); if (!one?.[1]) break; }
+        if (lot.length && (patient?.take() ?? true)) { // (src/patient-programs.js: nothing else is handed over until these are drawn)
           // The first question about a program waits until the driver is through with all that was handed over before, pictures and other
           // shaders, whatever isReady() says of this one (on a MacBook 25 to 46 ms each). So a fence first, and the question after it.
-          drew = patient || asked.has(p) || handed() === clean || tries > 2;
-          if (drew) { const on = draw(p, use); todo = null; tries = 0; asked.add(p); if (!on) continue; } else tries++;
+          drew = patient || lot.every(([p]) => asked.has(p)) || handed() === clean || tries > 2;
+          if (drew) {
+            let on = false; was = renderer.getRenderTarget(); fresh = tries = 0;
+            for (const [p] of lot) if (p.program) { p.getUniforms?.(); p.getAttributes?.(); readBy(gl, p); asked.add(p); } // what three.js asks about a program when it first draws with it: of all of them before the first is drawn with (in Firefox each question waits for all that was handed over, a whole picture in the end)
+            for (const [p, use] of lot) if (p.program && draw(p, use)) on = true;
+            lot.length = 0; if (!on) { done += fresh; continue; }
+          } else tries++;
           fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); looks = 0; mark = handed();
           gl.flush();
           if (drew) { renderer.resetState(); renderer.setRenderTarget(was); } // three.js knows nothing of what was set here
-        } else if (!todo) patient?.give(); // all that are ready are drawn: the next few
+        } else if (!lot.length) patient?.give(); // all that are ready are drawn: the next few
       }
       await pause(looks++ < 4 ? 0 : PAUSE);
       if (gl.isContextLost()) { given = true; break; }
       const t = now();
       if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) {
         gl.deleteSync(fence); fence = null; last = t; clean = mark;
-        if (drew && fresh) done++;
+        if (drew) done += fresh;
         if (drew) say?.(done, Math.max(done, renderer.info.programs.length));
       }
       if (t - last > STILL * 1000 || t - began > MOST * 1000) { given = true; break; }
@@ -106,13 +110,12 @@ export function createFirstDraw(renderer, like, { now = () => performance.now(),
     /** false: nothing to draw, it has been drawn with in this way. */
     function draw(p, use) {
       const format = use?.format ?? usual;
-      p.getUniforms?.(); const reads = p.getAttributes?.(); // what three.js asks about a program when it first draws with it: now, while nothing waits before it (in Firefox each question waits for all that was handed over, a whole picture in the end)
+      const reads = p.getAttributes?.();
       if (use && !use.sure && reads && use.instanced !== ('instanceMatrix' in reads)) return false; // (of a material both plain and instanced meshes have: the other one's program)
       const way = use ? wayOf(use, reads) : null, key = way && `${p.id}|${format.key}|${use.blend}|${way.key}`;
-      fresh = !seen.has(p); seen.add(p);
-      if (key && ways.has(key)) { if (fresh) done++; return false; }
+      if (!seen.has(p)) fresh++; seen.add(p);
+      if (key && ways.has(key)) return false;
       if (key) ways.add(key);
-      was = renderer.getRenderTarget();
       let small = targets.get(format.key);
       if (!small) targets.set(format.key, small = new THREE.WebGLRenderTarget(4, 4, { ...format }));
       renderer.setRenderTarget(small);
@@ -175,28 +178,34 @@ function wayOf(use, reads) {
   return { at, key };
 }
 
+const known = new WeakMap(); // program of three.js -> what it reads
+/** What a program reads: textures [type, name, which of the array, place] and the corners' numbers [type, place]. Asked of the driver once, and before anything is drawn. */
+function readBy(gl, p) {
+  let r = known.get(p); if (r) return r;
+  const program = p.program; known.set(p, r = { samplers: [], inputs: [] });
+  for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const u = gl.getActiveUniform(program, i); if (!SAMPLERS.has(u.type)) continue;
+    for (let k = 0; k < u.size; k++) { const at = gl.getUniformLocation(program, k ? u.name.replace(/\[0\]$/, `[${k}]`) : u.name); if (at) r.samplers.push([u.type, u.name, k, at]); }
+  }
+  for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
+    const a = gl.getActiveAttrib(program, i), at = gl.getAttribLocation(program, a.name); if (at >= 0) r.inputs.push([a.type, at]); // (not gl_VertexID and the like)
+  }
+  return r;
+}
 /** Everything a program reads stays at nothing, but of the right sort: two sorts of texture on one unit, or a float where a whole number is read, and it would not be drawn at all. */
 function drawOnce(gl, p, way = null, vao = null, numbers = null) {
-  const program = p.program, set = p.getUniforms?.();
+  const program = p.program, set = p.getUniforms?.(), { samplers, inputs } = readBy(gl, p);
   gl.useProgram(program);
   gl.bindVertexArray(way ? vao : null);
   const back = []; // three.js remembers what it has set in a program it has drawn with, and would not set it again: all as it was, afterwards
   const units = new Map(), most = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-  for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i < n; i++) {
-    const u = gl.getActiveUniform(program, i);
-    if (!SAMPLERS.has(u.type)) continue;
-    if (!units.has(u.type)) units.set(u.type, most - 1 - units.size); // from the last unit down: nothing of the game's is bound there
-    for (let k = 0; k < u.size; k++) {
-      const at = gl.getUniformLocation(program, k ? u.name.replace(/\[0\]$/, `[${k}]`) : u.name); if (!at) continue;
-      back.push([at, unitOf(set, u.name, k)]); gl.uniform1i(at, units.get(u.type));
-    }
+  for (const [type, name, k, at] of samplers) {
+    if (!units.has(type)) units.set(type, most - 1 - units.size); // from the last unit down: nothing of the game's is bound there
+    back.push([at, unitOf(set, name, k)]); gl.uniform1i(at, units.get(type));
   }
-  const whole = [];
-  for (let i = 0, n = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); i < n; i++) {
-    const a = gl.getActiveAttrib(program, i), at = gl.getAttribLocation(program, a.name);
-    if (at < 0) continue; // gl_VertexID and the like
-    gl.disableVertexAttribArray(at); whole.push(at);
-    if (INTS.has(a.type)) gl.vertexAttribI4i(at, 0, 0, 0, 0); else if (UINTS.has(a.type)) gl.vertexAttribI4ui(at, 0, 0, 0, 0); else gl.vertexAttrib4f(at, 0, 0, 0, 1);
+  for (const [type, at] of inputs) {
+    gl.disableVertexAttribArray(at);
+    if (INTS.has(type)) gl.vertexAttribI4i(at, 0, 0, 0, 0); else if (UINTS.has(type)) gl.vertexAttribI4ui(at, 0, 0, 0, 0); else gl.vertexAttrib4f(at, 0, 0, 0, 1);
   }
   if (way) {
     gl.bindBuffer(gl.ARRAY_BUFFER, numbers);
@@ -208,7 +217,7 @@ function drawOnce(gl, p, way = null, vao = null, numbers = null) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   if (way) { for (const [at] of way.at) gl.disableVertexAttribArray(at); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindVertexArray(null); }
   for (const [at, unit] of back) gl.uniform1i(at, unit);
-  for (const at of whole) gl.vertexAttrib4f(at, 0, 0, 0, 1); // (a whole number left here would be an error for the next that reads a float)
+  for (const [, at] of inputs) gl.vertexAttrib4f(at, 0, 0, 0, 1); // (a whole number left here would be an error for the next that reads a float)
 }
 /** The unit that three.js has given this sampler, by its own notes (WebGLUniforms); 0, as every program starts, if none. Not asked of the driver: it answers after all that was handed over, and may make the whole shader first. */
 function unitOf(set, name, k) {
