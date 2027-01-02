@@ -1,11 +1,11 @@
 # The large buildings without an inside: what is left, in which order
 
-1 January 2027. Of the 490 buildings in `tools/interiors/facades.json`, 363 had an inside and 127 had none. This branch gives three of them one,
-so 124 are left. How an inside is made: `docs/plan-interiors.md` (the contract) and `docs/interiors-kit.md`.
+1 January 2027. Of the 490 buildings in `tools/interiors/facades.json`, 363 had an inside and 127 had none. The first batch gave three of them one, the second four,
+and the college of arts and sciences came on the same day (`cas.py`), so 119 are left. How an inside is made: `docs/plan-interiors.md` (the contract) and `docs/interiors-kit.md`.
 
-**Who can be entered at all.** The player stays within `BORDER` (`src/world-edge.js`). 27 of the 124 lie wholly outside it (group 9): nobody ever
+**Who can be entered at all.** The player stays within `BORDER` (`src/world-edge.js`). 27 of the 119 lie wholly outside it (group 9): nobody ever
 reaches their doors, so they need no inside. Another 16 within it are open structures or have no door the outside draws (group 8).
-That leaves 81 to build, of which about 40 are large.
+That leaves 76 to build, of which about 35 are large.
 
 Areas are of the ground floor, from the outline. "Doors" are those the outside draws.
 
@@ -13,9 +13,9 @@ Areas are of the ground floor, from the outline. "Doors" are those the outside d
 
 | | Group | Buildings to build | Why here |
 |---|---|---|---|
-| 1 | Small halls and rooms of the university | 3, **built in this branch** | Tries the sloped floors, galleries and tiers that the larger ones need |
-| 2 | Arts and performance | 4 | Same pieces as 1 (seats, stages, tiers); each of them is something to find |
-| 3 | The schools along the avenue | 9 | On the way of every player; much is repeated floors |
+| 1 | Small halls and rooms of the university | 3, **built** | Tries the sloped floors, galleries and tiers that the larger ones need |
+| 2 | Arts and performance | 4, **built** | Same pieces as 1 (seats, stages, tiers); each of them is something to find |
+| 3 | The schools along the avenue | 8 | On the way of every player; much is repeated floors |
 | 4 | Science buildings | 12 | One set of furniture for all; laboratories stay closed doors, so lobbies, corridors, class rooms and lounges |
 | 5 | Students' services and the riverside | 5 | Small, close to things already built |
 | 6 | Sport in the west | 5 | Very large rooms with little in them; the arena's and the recreation center's pieces serve again |
@@ -31,20 +31,18 @@ Areas are of the ground floor, from the outline. "Doors" are those the outside d
 | way/316156068, the classroom building, 565 Commonwealth Avenue | `tools/interiors/kenmore_class.py`: two lobbies, lecture hall (203), tiered room (68), four class rooms, washrooms |
 | way/29887049, the Tudor house, 225 Bay State Road | `tools/interiors/castle.py`: great hall with stair and gallery, library, dining room, music room, parlour, one room upstairs. Not built: the floor below, the rest upstairs |
 
-## 2. Arts and performance
+## 2. Arts and performance (built)
 
-| Building | m2 | Doors | Note |
-|---|---|---|---|
-| way/825285416 Booth Theatre | 3,564 | 5 | theatre, lobby behind glass, workshops closed |
-| way/29680728 College of Fine Arts | 2,448 | none drawn | its front doors have to be made known to `_facade.py` first |
-| way/29580360 its rear wing | 1,755 | 2 | with it |
-| way/1007090940 performance center and the hall of its school | 2,636 | 5 | a concert hall of 500 seats, a stair hall |
+| Building | Inside |
+|---|---|
+| way/825285416, the studio theatre, 820 Commonwealth Avenue | `tools/interiors/booth.py`: lobby with mezzanine, theatre of 250 seats, scene, paint and costume shops, corridor of 87 m, two class rooms |
+| way/1007090940, the performance center, 685 Commonwealth Avenue | `tools/interiors/hayden.py`: two foyers, hall with 515 seats and balcony, stage, six class rooms in the wings |
+| way/29680728, the college of the arts, 855 Commonwealth Avenue, and way/29580360, the wing behind it | `tools/interiors/fine_arts.py`: both ground floors with gallery, movement, painting, modelling and print studios, music rooms. Not built: the floors above |
 
 ## 3. The schools along the avenue
 
 | Building | m2 | Doors |
 |---|---|---|
-| way/1007090939 College of Arts and Sciences | 1,884 | 3 |
 | way/1007090941 Stone Science Building | 1,037 | 1 |
 | way/485223500 Redstone Building, law | 2,324 | 3 |
 | way/485223499 law tower | 875 (105 m high) | 1 |
@@ -54,7 +52,8 @@ Areas are of the ground floor, from the outline. "Doors" are those the outside d
 | way/29922737 the academy | 2,883 | 2 |
 | way/29680807 Cummington Mall, west | 2,744 | 9 |
 
-The two law buildings join on several floors and are one piece of work. The same holds for Arts and Sciences with Stone Science.
+The two law buildings join on several floors and are one piece of work. The Stone Science Building (675) goes on from the corridors of the college of arts and sciences
+(`cas.py`, built) through way/1007090940 (`hayden.py`).
 
 ## 4. Science buildings
 
@@ -114,7 +113,8 @@ way/1051737249, relation/9685931, way/1272611477, relation/9685926, relation/968
 
 ## What the next batches have to watch
 
-- `public/interiors/kit.bin` stands at 1.50 MB, its limit in `docs/plan-interiors.md`. New furniture must replace something, be drawn into its room
-  (`I.mesh`), or the limit has to be raised. All insides together take 10.2 of 25 MB.
+- `public/interiors/kit.bin` stands at 1.52 MB, a little over its limit of 1.5 MB in `docs/plan-interiors.md`. New furniture must replace something, be drawn into its room
+  (`I.mesh`), or the limit has to be raised. All insides together take 11.0 of 25 MB. The second batch is made of what was there and `I.mesh` alone.
 - A hall that rises through several floors, a sloped floor and a gallery can be copied from `auditorium.py`; tiers with tables from `kenmore_class.py`.
+- Class rooms have streams of people when a class ends: after new ones run `node tools/make_class_doors.mjs` (`npm test` says so).
 - Before a building is begun, look whether its door can be reached. The Tudor house stood behind a closed garden gate.
