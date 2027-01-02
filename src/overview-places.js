@@ -24,7 +24,7 @@ export const NAMES = {
   'relation/20512578': ['The three towers', 0], 'way/277434241': ['The stack of books', 0], 'way/102384832': ['The big hall', 0], 'way/155291470': ['The two tall dormitories', 0],
   'way/825285416': ['The theatre', 1], 'way/29680728': ['The arts building', 1], 'way/29939094': ['The general studies building', 1], 'way/697017104': ['The life science building', 1],
   'way/337210330': ['The hall with the dome', 1], 'way/29887049': ['The big house', 1], 'way/316156067': ['The old motor hotel', 1], 'way/212129920': ['The old ticket house', 1],
-  'way/29513001': ['The robot workshop', 1], 'way/29786804': ['The boathouse', 1], 'way/1007090933': ['Theology', 2], 'way/29927783': ['The first dormitories', 2],
+  'way/29513001': ['The robot workshop', 1], 'way/29786804': ['The boathouse', 1], 'way/1007090939': ['Arts and sciences', 1], 'way/1007090933': ['Theology', 2], 'way/29927783': ['The first dormitories', 2],
 };
 const REACH = [Infinity, 480, 300];      // m from the camera's aim up to which each of the three carries its name
 const NEAR_STAMP = 450, NEAR_BIKES = 380; // m: rings of the passport, bike stations
