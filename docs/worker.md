@@ -86,6 +86,9 @@ What held lines of four to twenty-three cars for up to 4.5 minutes, and what is 
 - **Two who wait for each other:** a left turner passed over for a whole green goes first (`isPassedOver`); who stood a whole turn because others fill the piece
   behind the crossing gets the next room there (`roomFrom`); who has stood for 6 s creeps past somebody who waits beside his way (`T.pastPeople`); and a
   cyclist with the nose of a standing car before his wheel rolls back two metres and lets it by (`bBack`).
+- **Kenmore, westbound at half past five:** the inner lane crosses the oncoming avenue and had its green beside theirs. It has its own now, with the street from
+  the south (`OWN_GREEN` in `tools/bake_roadnet.mjs`). In three runs of six minutes 61 cars stood over two minutes instead of 155. The rest is rush hour:
+  two lanes become one there, and who comes late waits a turn or two.
 
 `tools/test_standing_lines.mjs` holds it, `--old <folder>` shows another version.
 

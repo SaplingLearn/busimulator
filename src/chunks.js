@@ -23,7 +23,7 @@ import { MOST_RUNS, orderTriangles, packFacing, visibleRuns } from './facing.js'
 import { sameForAll } from './multi-draw.js';
 import { SMALL_PARTS, lean } from './lean.js';
 import { FacedBatch, orderByFacing } from './faced-batch.js';
-import { free, freeAll } from './memory.js';
+import { free, freeAll, memory } from './memory.js';
 
 /** Cell size in metres. 200 was the best measured trade-off, see the report in culling.js. */
 export const CELL_SIZE = 200;
@@ -293,7 +293,7 @@ export class ChunkedBatch extends FacedBatch {
   _thaw(f) {
     this.name = f.name;
     const g = this.geometry, n = f.chunks.count, bx = f.chunks.box;
-    for (const [k, a] of Object.entries(f.attributes)) g.setAttribute(k, slim(k, a) ?? new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+    for (const [k, a] of Object.entries(f.attributes)) { const b = slim(k, a); g.setAttribute(k, b ?? new THREE.BufferAttribute(a.array, a.itemSize, a.normalized)); if (b && memory.room !== 'full') free(a.array); } // (a baked value has one owner)
     if (f.index) g.setIndex(new THREE.BufferAttribute(f.index, 1));
     this._geometryInitialized = true;
     let v = 0, x = 0;

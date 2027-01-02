@@ -15,9 +15,9 @@
     <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A low-poly square with students before a stone chapel" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="icon" href="/favicon.ico?v=proto" sizes="48x48" />
+    <link rel="icon" href="/icon.svg?v=proto" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png?v=proto" />
     <link rel="preload" href="/menu/campus.webp" as="image" type="image/webp" />
     <link rel="preload" href="/fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/ui.css" />
@@ -28,7 +28,7 @@
       /* what lies on the picture alone: soft plates */
       #hint, #say, #errand, #notice, #menu-open, #updated { font: 500 var(--ui-em)/1.35 var(--ui-font); color: var(--ui-ink); }
       #changing { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9em; color: var(--ui-ink); font: 700 calc(var(--ui-em) * 1.3)/1.3 var(--ui-font); background: rgba(var(--ui-dark), .72); }
-      #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
+      #changing[hidden] { display: none; } #changing p { margin: 0; } #changing > div { width: min(17em, 70vw); height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #changing-fill { height: 100%; background: #fff; border-radius: inherit; transform: translateX(-100%); transition: transform .3s linear; will-change: transform; }
       [hidden]:is(#hint, #say, #found, #overview-note) { display: none; }
       #hint { position: fixed; left: 0; right: 0; bottom: 2.6em; text-align: center; pointer-events: none; }
       :is(#hint, #notice) span { display: inline-block; padding: .5em 1.2em; background: var(--ui-sheet); border-radius: var(--ui-round); }
@@ -89,7 +89,7 @@
       #sign :is(#menu-play, #loading-enter) { min-height: 3em; padding: 0 3.4em; font-size: 1.5em; font-weight: 700; text-align: center; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.5em; }
       #sign #menu-play { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 3.6); } #sign #loading-enter { min-height: 2.6em; font-size: 1.2em; }
       #sign :is(#menu-play, #loading-enter):hover { background: #dce6f0; }
-      #sign :is(#loading-again, #menu-character) { padding: .5em 1.1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.2em; } #sign :is(#loading-again, #menu-character):hover { background: rgba(255, 255, 255, .32); }
+      #sign :is(#loading-again, #menu-character, #bug-send) { padding: .5em 1.1em; font-weight: 700; background: var(--ui-soft); border-radius: 1.2em; } #sign :is(#loading-again, #menu-character, #bug-send):hover { background: rgba(255, 255, 255, .32); }
 
       :where(#sign) .page { display: flex; flex-direction: column; align-items: flex-start; flex: 0 1 auto; min-height: 0; width: 100%; } :where(#sign) .page[hidden] { display: none; }
       /* (wider than the words by what stands beside them: the dot, the plates, the ring of the focus) */
@@ -110,10 +110,16 @@
       :where(#sign) .pick { display: flex; flex-wrap: wrap; gap: .2em; margin-left: -.85em; } :where(#sign) .pick label { cursor: pointer; } :where(#sign) .pick span { display: block; padding: .35em .85em; color: var(--ui-quiet); border-radius: 1.2em; transition: color var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
       :where(#sign) .pick input:checked + span { font-weight: 700; background: var(--ui-soft); }
 
+      #sign .more { min-height: 2.4em; margin-top: .3em; font-weight: 700; }
+      /* something to write in */
+      :where(#sign) .field { display: block; } :where(#sign) .field + .field { margin-top: var(--ui-group); } :where(#sign) .field > span { display: block; margin-bottom: var(--ui-line); font-weight: 700; } :where(#sign) .field small { margin-left: .5em; font-size: .92em; font-weight: 400; color: var(--ui-quiet); }
+      :where(#sign) .field :is(textarea, input) { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: .6em .8em; font: inherit; line-height: 1.35; color: var(--ui-ink); background: var(--ui-soft); border: 0; border-radius: .7em; resize: none; } :where(#sign) .field ::placeholder { color: var(--ui-quiet); opacity: 1; } #menu-bug .note { margin-top: .9em; } #menu-bug #bug-send { margin-top: 1.1em; } #bug-said { min-height: 2.6em; }
+
       /* over the running game: what one is likely to want large, with its key; the rest below; all keys in one column */
       #menu-game .body { padding-top: 0; } #menu-game button { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 100%; } #menu-game button[hidden] { display: none; }
       #menu-game .big button { width: 10.5em; padding: .24em 0; font-size: 1.75em; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; } #menu-game .big kbd { min-width: 2.4em; font-size: .5em; letter-spacing: 0; }
       #menu-game .mid button { min-height: 2.1em; font-size: 1.15em; color: var(--ui-quiet); } #menu-game .mid button:has(kbd) { width: 15.98em; } #menu-game .mid kbd { min-width: 2.4em; font-size: .76em; color: var(--ui-ink); } #menu-game .mid button:is(:hover, :focus-visible) { color: var(--ui-ink); }
+      @media not (pointer: coarse) { #menu-game .mid button { min-height: 1.85em; } } /* (a finger needs more) */
       #menu-game .big button::before { left: -.72em; top: calc(50% - .15em); width: .3em; height: .3em; } #menu-game .mid button::before { left: -1.06em; top: calc(50% - .22em); width: .44em; height: .44em; }
 
       /* Settings: a new group is one more fieldset or div with class group in #menu-set .body; a line to slide on, or a switch, stands in a row with class slide */
@@ -125,7 +131,7 @@
       #sign .switch { display: flex; align-items: center; justify-self: start; gap: .7em; min-height: 2.4em; } :where(#sign) .switch [data-state] { text-transform: capitalize; }
       :where(#sign) .switch i { position: relative; width: 2.7em; height: 1.5em; background: var(--ui-soft); border-radius: .75em; transition: background var(--ui-time) var(--ui-ease); }
       :where(#sign) .switch i::before { content: ""; position: absolute; left: .2em; top: .2em; width: 1.1em; height: 1.1em; border-radius: 50%; background: #fff; transition: translate var(--ui-time) var(--ui-ease), background var(--ui-time) var(--ui-ease); }
-      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 1.2em 0; background: var(--ui-play-ink); }
+      :where(#sign) .switch[aria-checked="true"] i { background: #fff; } :where(#sign) .switch[aria-checked="true"] i::before { translate: 109% 0; background: var(--ui-play-ink); }
       #sign .go { min-height: 2.4em; margin-top: .7em; padding: 0 1.3em; font-weight: 700; color: var(--ui-play-ink); background: var(--ui-play); border-radius: 1.3em; } #sign .go[hidden] { display: none; }
       #menu-who { display: flex; align-items: center; gap: 1em; } #menu-who svg { display: block; width: 3.4em; border-radius: var(--ui-round-in); } #loading:not(.ready) #menu-who { display: none; }
       :is(#menu-keys, #menu-fingers) { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ui-line) * .8) var(--ui-gap); margin: 0; } :is(#menu-keys, #menu-fingers) div { grid-column: 1 / 3; display: grid; grid-template-columns: 8.2em 1fr; align-items: center; } #menu-keys .half { grid-column: auto; grid-template-columns: 2.6em 1fr; }
@@ -136,10 +142,10 @@
       /* Play was pressed before all is there: how far it is, where Play was */
       #menu-load { position: fixed; right: max(var(--ui-em) * 1.4, min(var(--ui-em) * 4.8, 6.5vw)); bottom: calc(var(--ui-em) * 4.4); width: 17em; max-width: calc(100vw - var(--ui-em) * 3.2); gap: .7em; align-items: stretch; }
       #loading-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-gap); color: var(--ui-quiet); } #loading-percent { font-size: 1.75em; font-weight: 700; line-height: 1; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
-      #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { width: 0; height: 100%; background: #fff; border-radius: inherit; transition: width .3s linear; }
+      #loading-bar { height: .36em; overflow: hidden; background: var(--ui-soft); border-radius: .2em; } #loading-fill { height: 100%; background: #fff; border-radius: inherit; transform: translateX(-100%); transition: transform .3s linear; will-change: transform; } /* (moved, not widened: so it glides on while the page is at work) */
 
       /* the ring of the focus, soft like the rest; in the list over the game the dot says it */
-      #sign :is(button, summary, .slide input):focus-visible, :where(#sign) .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
+      #sign :is(button, summary, .slide input, .field textarea, .field input):focus-visible, :where(#sign) .pick input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .85); outline-offset: .2em; }
       #sign :is(.foot button, #menu-back, .switch, summary):focus-visible { outline-offset: .3em; border-radius: .5em; } #menu-stops input:focus-visible + span { outline: .13em solid rgba(255, 255, 255, .6); outline-offset: .22em; border-radius: .5em; }
       #sign #menu-game button:focus-visible { outline: none; } @media (forced-colors: active) { #sign #menu-game button:focus-visible { outline: 2px solid; } }
 
@@ -202,9 +208,17 @@
             <button type="button" data-go="together" hidden>Walk with a friend</button>
             <button type="button" data-go="settings">Settings</button>
             <button type="button" data-go="controls">Controls</button>
+            <button type="button" data-go="bug">Report a bug</button>
             <button type="button" role="switch" aria-checked="true" data-sound aria-label="Sound"><span>Sound <span data-state>on</span></span><kbd>X</kbd></button>
           </div>
         </nav></div>
+        <div id="menu-bug" class="page" data-page="bug" data-title="Report a bug" hidden><div class="body">
+          <label class="field"><span>What went wrong?</span><textarea id="bug-what" rows="5" maxlength="2000" placeholder="What you did, and what happened"></textarea></label>
+          <label class="field"><span>How can we reach you? <small>Only if you want an answer</small></span><input id="bug-reach" type="text" maxlength="120" autocomplete="off" /></label>
+          <p class="note">Where you are, what the game was doing, your browser and graphics chip go along by themselves.</p>
+          <button id="bug-send" type="button">Send</button>
+          <p id="bug-said" class="note" role="status"></p>
+        </div></div>
         <div id="menu-together" class="page" data-page="together" data-title="Walk with a friend" hidden><div class="body"><p class="note">One moment.</p></div></div>
         <div id="menu-set" class="page" data-page="settings" data-title="Settings" hidden>
           <div class="body">
@@ -223,6 +237,10 @@
               <div class="slide"><span id="menu-eyes-name">First person</span><button id="menu-eyes" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="menu-eyes-name"><i></i><span data-state>off</span></button></div>
             </fieldset>
             <fieldset id="menu-steps" class="group" hidden><legend>Help</legend><div class="slide"><span id="menu-steps-name">First steps</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="menu-steps-name"><i></i><span data-state>on</span></button></div></fieldset>
+            <fieldset class="group"><legend>Help us fix it</legend><div id="menu-reports" class="slide"><span id="menu-reports-name">Reports</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="menu-reports-name" aria-describedby="menu-reports-note"><i></i><span data-state>on</span></button></div>
+              <p id="menu-reports-note" class="note">If the game breaks or freezes, it tells us what it was doing, and on which browser and graphics chip. It also counts that somebody plays. Never who you are.</p>
+              <button type="button" data-go="bug" class="more">Report a bug</button>
+            </fieldset>
             <div id="menu-who" class="group"><div id="menu-photo"></div><button id="menu-character" type="button">Change character</button></div>
           </div>
         </div>
@@ -297,7 +315,7 @@
         screen.addEventListener('input', (e) => { if (e.target.type === 'range') fill([e.target]); });
         const seen = (el) => el.getClientRects().length > 0;
         /** What one can stand on, from the top down; of a group of choices only the chosen one. */
-        const spots = () => [...$('sign').querySelectorAll('button, input, [tabindex="0"]')].filter((el) => seen(el.type === 'radio' ? el.parentNode : el) && (el.type !== 'radio' || el.checked || ![...document.getElementsByName(el.name)].some((r) => r.checked) && el === document.getElementsByName(el.name)[0]));
+        const spots = () => [...$('sign').querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((el) => seen(el.type === 'radio' ? el.parentNode : el) && (el.type !== 'radio' || el.checked || ![...document.getElementsByName(el.name)].some((r) => r.checked) && el === document.getElementsByName(el.name)[0]));
         const stand = (el) => { if (el) { el.focus({ preventScroll: true, focusVisible: true }); (el.type === 'radio' ? el.parentNode : el).scrollIntoView({ block: 'nearest' }); } };
         const go = (page) => {
           if (page === 'load' && inGame()) { if (screen.dataset.at === 'start') tell('start'); tell('resume'); return; }
@@ -331,6 +349,14 @@
           const game = inGame(), at = screen.dataset.at;
           if (game && e.code !== 'KeyX') e.stopImmediatePropagation(); // over the running game: none of its keys gets through, but that for the sound
           if (e.ctrlKey || e.metaKey || e.altKey) return;
+          const field = document.activeElement?.closest?.('.field textarea, .field input'); // somebody writes: the keys are his, but for the way out and on to the next thing
+          if (field) {
+            e.stopImmediatePropagation(); if (e.isComposing) return;
+            const one = field.tagName === 'INPUT', bare = field.selectionStart === field.selectionEnd;
+            const way = e.code === 'Tab' ? (e.shiftKey ? -1 : 1) : e.code === 'ArrowUp' && (one || (bare && !field.selectionStart)) ? -1 : e.code === 'ArrowDown' && (one || (bare && field.selectionEnd === field.value.length)) ? 1 : 0;
+            if (e.code === 'Escape') { e.preventDefault(); go('main'); } else if (way) { const l = spots(), n = l[l.indexOf(field) + way]; e.preventDefault(); if (n) stand(n); }
+            return;
+          }
           const on = document.activeElement, step = { ArrowUp: -1, ArrowDown: 1 }[e.code], side = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
           if (e.code === 'Tab' && game) { // the key that opened it; with Shift one goes round inside
             e.preventDefault(); if (e.shiftKey) { const l = spots(); stand(l[(l.indexOf(on) - 1 + l.length) % l.length]); } else if (!e.repeat) tell('resume');
@@ -368,6 +394,7 @@
         const screen = document.getElementById('loading'), where = document.getElementById('menu-where'), players = [...document.querySelectorAll('#menu-film video')], q = new URLSearchParams(location.search);
         const chosen = (n) => document.querySelector(`input[name="${n}"]:checked`)?.value, got = new Map(), FADE = 1.2; // s
         let at = -1, on = 0, asked = 0, off = matchMedia('(prefers-reduced-motion: reduce)').matches || !!navigator.connection?.saveData || ['view', 't', 'inside', 'bench', 'debug', 'film'].some((k) => q.has(k)), live = false;
+        try { const n = JSON.parse(localStorage.getItem('busimulator.open')); if (n && (n.died || (Array.isArray(n.open) ? n.open.length : n.open))) off = true; } catch { /* nothing kept */ } // (the browser has ended the page before: src/memory.js. Two films take memory too)
         // (whole, as a blob: the host sends no parts of files, and Safari plays nothing without them)
         const file = (i) => { if (!got.has(i)) got.set(i, fetch(`/menu/film/${SCENES[i][0]}.mp4`, { priority: 'low' }).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b)).catch(() => null)); return got.get(i); };
         const show = () => { if (q.has('spot') && screen.classList.contains('ready')) live = true; const yes = !off && !live && at >= 0 && !(screen.classList.contains('ready') && !['main', 'load'].includes(screen.dataset.at)); if (yes !== screen.classList.contains('filming')) { screen.classList.toggle('filming', yes); if (at >= 0) { if (yes) players[on].play().catch(() => {}); else players[on].pause(); } } };
@@ -416,9 +443,17 @@
             return true;
           } };
         again.onclick = () => { const to = new URL(location.href); to.searchParams.delete('anew'); if (to.href === location.href) location.reload(); else location.replace(to); };
+        // It never began, so src/crash-watch.js is not there to say it (docs/crash-reports.md): only what went wrong, and which browser. Not where somebody has switched reports off.
+        const early = (what) => { try {
+          if (location.hostname !== 'campus.proto.boston' || localStorage.getItem('busimulator.reports') === '0') return;
+          const a = navigator.userAgent, b = /(Edg|OPR|Firefox|FxiOS|Chrome|CriOS|Version)\w*\/(\d+)/.exec(a) || [];
+          fetch('/report', { method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'origin', body: JSON.stringify({ id: crypto.randomUUID(), kind: 'start', what: String(what).replace(/[?#][^\s)]*/g, '').slice(0, 300), playing: false,
+            version: document.querySelector('meta[name="build"]')?.content, browser: `${b[1]} ${b[2]}`, system: (/iPhone|iPad|Android|Windows|CrOS|Mac|Linux/.exec(a) || ['other'])[0], bot: navigator.webdriver === true }) }).catch(() => {});
+        } catch { /* it is bad enough already */ } };
         const stopped = (what) => {
           if (T.over || T.coming) return;
           T.dead = true;
+          if (!window.__crash) early(what);
           T.show(/webgl/i.test(what) ? 'This browser could not start 3D graphics (WebGL). Hardware acceleration may be switched off.'
             : T.lost ? T.lost + ' did not arrive, and the game cannot go on without it.' : 'The game could not start: ' + what.replace(/^Uncaught (Error: )?/, ''));
         };

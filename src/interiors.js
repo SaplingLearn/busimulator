@@ -30,6 +30,7 @@
 //   &walk=1 puts the player there with the normal camera   &out=4 looks at the open front door from the
 //   street, this many metres in front of it (&door=1: the second one)
 
+import { bare } from './memory.js';
 import { askShadows } from './daynight.js';
 import { gone } from './updated.js';
 import * as THREE from 'three';
@@ -46,6 +47,7 @@ import { hojoFeet } from './hojo-deck.js';
 import { landY } from './land.js';
 import { floorsOf, rideTime } from './lift-floors.js';
 import { createLiftPanel } from './lift-panel.js';
+import { widestGap } from './pane-gap.js';
 import { DOOR_LAMP, lightDoors, wallLightUniforms } from './wall-lights.js';
 
 // ---- Tunables ------------------------------------------------------------------------------
@@ -85,7 +87,7 @@ const BASE = 'interiors/';
  *  else has the keys now, the map or the passport. */
 export function createInteriors(ctx, target, say = () => null, busy = () => false) {
   const { renderer, scene, camera, params, player, collision, clock } = ctx;
-  const off = params.get('interiors') === '0';
+  const off = params.get('interiors') === '0' || bare();
   let index = null, kit = null, kitWanted = null;
   const known = new Set();         // the refs of the index
   const doors = [];                // { ref, x, y, z, yaw, w, h, run, port }
@@ -659,7 +661,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
 
   /** After the camera has been placed: what will be seen, and how much of the outdoors. */
   function aim() {
-    see();
+    blank = false; see(); if (!blank) ctx.culling?.gap?.off();
     adapt();
     // the rooms' faces stand in the shadow map only while they are looked at: outdoors nothing may change
     for (const h of houses.values()) if (h.inside?.casters) h.inside.casters.visible = mode !== 'none' && (h.inside === shown || beside.includes(h.inside));
@@ -697,6 +699,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     }
     const t = target();
     const r = outRect = onward(eye, shown.look(eye, gate));
+    if (r && ctx.culling?.gap) { outs.length = 1; outs[0] = shown.outs; for (const I of beside) outs.push(I.outs); blank = true; widestGap(outs, r[0], r[2], empty); ctx.culling.gap.set(eye, empty[0], empty[1]); }
     whole.copy(camera, false); whole.matrixWorld.copy(camera.matrixWorld); whole.matrixWorldInverse.copy(camera.matrixWorldInverse);
     whole.updateProjectionMatrix();
     whole.userData.shadowRise = 1; // (from the 17th floor shadows end 480 m off, not at 630: through the panes nobody sees more; planesOf in src/chunks.js)
@@ -711,7 +714,7 @@ export function createInteriors(ctx, target, say = () => null, busy = () => fals
     camera.setViewOffset(w, h, x0, h - y1, x1 - x0, y1 - y0);
     port.set(x0, y0, x1 - x0, y1 - y0);
   }
-  const port = new THREE.Vector4();
+  const port = new THREE.Vector4(), outs = [], empty = [0, 0]; let blank = false; // (src/pane-gap.js)
   let farOut = 0;
   function farAgain() { if (farOut) { camera.far = farOut; farOut = 0; } }
   const WHOLE = [-1, -1, 1, 1];

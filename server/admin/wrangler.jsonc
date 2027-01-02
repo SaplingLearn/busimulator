@@ -1,0 +1,19 @@
+// The private page with who plays, the crash reports and the bug reports (docs/crash-reports.md). A Worker of its own: the game and the one that takes reports in do not know it.
+// Published by hand: npm run admin:deploy. It answers nobody until Cloudflare Access is switched on for it (the Worker's tab "Access", "All traffic"): worker.js, first line of fetch.
+// No "assets" here, ever: they stand behind a router that does not hand ctx.access on, and then the page would be shut for everybody. Its files are built into the script.
+// No "access.dev" here either: that plays a signed-in reader on a computer; only the test writes one, in its own temporary folder.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "busimulator-admin",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "routes": [{ "pattern": "campus-admin.saplinglearn.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "busimulator-reports", "database_id": "6d656dca-958d-4b2d-913c-45b50af89772" }], // the same as in server/reports
+  "rules": [
+    { "type": "Text", "globs": ["**/page.js", "**/page.css", "**/page.html"], "fallthrough": true }, // (the page's script is words to this Worker, not a part of it)
+    { "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }
+  ],
+  "observability": { "enabled": false } // no log of who asked
+}
